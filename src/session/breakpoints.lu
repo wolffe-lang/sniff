@@ -93,6 +93,17 @@ fn default_file(s: Session) -> int {
         let sal = find_sal(s.prog, file_or_zero(frame_lookup_pc(s, s.sel), s.base))
         if sal.ok { return sal.file }
     }
+    // The program's `main` for a listing is the first function of that name with a line row. Since wolf 0.2.42
+    // the runtime's artificial entry shim, also named `main` but with no line rows, comes first; gdb lists the
+    // `main` the debug information gives lines for, and so does this.
+    var i = 0
+    while i < s.prog.funcs.len {
+        if s.prog.funcs[i].name == "main" && s.prog.funcs[i].low != 0 {
+            let sal = find_sal(s.prog, skip_prologue(s.prog, s.prog.funcs[i].low))
+            if sal.ok { return sal.file }
+        }
+        i += 1
+    }
     let m = symbol_address(s.prog, "main")
     if m.ok {
         let sal = find_sal(s.prog, skip_prologue(s.prog, m.addr))
