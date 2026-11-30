@@ -2,7 +2,7 @@
 # Each wolf archive binds its included standard library and runtime too.
 
 [wolf]
-version = "0.2.42"
+version = "0.2.38"
 repo = "wolffe-lang/wolf-lang"
 rev = "95e4053fc4cb818e18454057bc5557f75d5571c3"
 aarch64-apple-darwin = "0ff7cdd717795bb239622a51078667a46312c2f386656496fc8fb90642c9ef98"
