@@ -60,7 +60,11 @@ fn break_at(mut s: Session, rest: str, temp: bool, hw: bool) -> str {
     if r.addrs.len == 1 {
         emit_line(mut s, break_message(s, kind, num, r.addrs[0], r.abs))
     } else {
-        emit_line(mut s, "{kind} {num} at {hex_plain(r.addrs[0] + s.base)}: {spec}. ({r.addrs.len} locations)")
+        // gdb names the location only when the first (lowest) one has a line row (its say_where prints ": SPEC."
+        // only for a location with a symtab): since wolf 0.2.42 the runtime's entry shim, a `main` with no line
+        // rows, sorts before the program's own, and gdb's summary reads "at ADDR (2 locations)".
+        let label = if find_sal(s.prog, r.addrs[0]).ok { ": {spec}." } else { "" }
+        emit_line(mut s, "{kind} {num} at {hex_plain(r.addrs[0] + s.base)}{label} ({r.addrs.len} locations)")
     }
     ""
 }
