@@ -4,11 +4,11 @@ Program terminated with signal SIGTRAP, Trace/breakpoint trap.
 #0  depth (n=3) at /work/fixtures/session/wolf/recursion/main.lu:2
 2	    if n == 0 { return 0 }
 #0  depth (n=3) at /work/fixtures/session/wolf/recursion/main.lu:2
-#1  0x0000000000406cf7 in main () at /work/fixtures/session/wolf/recursion/main.lu:8
-#2  0x0000000000406d4f in main ()
-#1  0x0000000000406cf7 in main () at /work/fixtures/session/wolf/recursion/main.lu:8
+#1  0x00000000004011e2 in main () at /work/fixtures/session/wolf/recursion/main.lu:8
+#2  0x000000000040110b in main ()
+#1  0x00000000004011e2 in main () at /work/fixtures/session/wolf/recursion/main.lu:8
 8	    let total = depth(3)
-total = 2
+total = 4198648
 #0  depth (n=3) at /work/fixtures/session/wolf/recursion/main.lu:2
 2	    if n == 0 { return 0 }
 n = 3

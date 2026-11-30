@@ -1,10 +1,10 @@
-Breakpoint 1 at 0x40741d: file /work/fixtures/session/wolf/exits/main.lu, line 2.
+Breakpoint 1 at 0x401135: file /work/fixtures/session/wolf/exits/main.lu, line 2.
 
 Breakpoint 1, code (text=...) at /work/fixtures/session/wolf/exits/main.lu:2
 2	    let value = text.to_int() else 0
 #0  code (text=...) at /work/fixtures/session/wolf/exits/main.lu:2
-#1  0x0000000000407689 in main () at /work/fixtures/session/wolf/exits/main.lu:11
-#2  0x0000000000407743 in main ()
+#1  0x00000000004013a1 in main () at /work/fixtures/session/wolf/exits/main.lu:11
+#2  0x000000000040110b in main ()
 text = {data = <HEAP> "4", len = 1}
 value = 4
 main () at /work/fixtures/session/wolf/exits/main.lu:11
