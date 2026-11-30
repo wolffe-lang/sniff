@@ -1,15 +1,15 @@
-Breakpoint 1 at 0xa530: file /work/fixtures/wolf/scalars/main.lu, line 2.
+Breakpoint 1 at 0x50f0: file /work/fixtures/wolf/scalars/main.lu, line 2.
 
-Breakpoint 1, 0x000055555555e530 in helper (a=3, b=4) at /work/fixtures/wolf/scalars/main.lu:2
+Breakpoint 1, 0x00005555555590f0 in helper (a=3, b=4) at /work/fixtures/wolf/scalars/main.lu:2
 2	    let s = a + b
-#1  0x000055555555e5f0 in main () at /work/fixtures/wolf/scalars/main.lu:9
+#1  0x00005555555591b0 in main () at /work/fixtures/wolf/scalars/main.lu:9
 9	    let z = helper(x, y)
-0x000055555555e531	2	    let s = a + b
-#1  0x000055555555e5f0 in main () at /work/fixtures/wolf/scalars/main.lu:9
+0x00005555555590f1	2	    let s = a + b
+#1  0x00005555555591b0 in main () at /work/fixtures/wolf/scalars/main.lu:9
 9	    let z = helper(x, y)
-0x000055555555e534	2	    let s = a + b
-#1  0x000055555555e5f0 in main () at /work/fixtures/wolf/scalars/main.lu:9
+0x00005555555590f4	2	    let s = a + b
+#1  0x00005555555591b0 in main () at /work/fixtures/wolf/scalars/main.lu:9
 9	    let z = helper(x, y)
-0x000055555555e538	2	    let s = a + b
-#1  0x000055555555e5f0 in main () at /work/fixtures/wolf/scalars/main.lu:9
+0x00005555555590f8	2	    let s = a + b
+#1  0x00005555555591b0 in main () at /work/fixtures/wolf/scalars/main.lu:9
 9	    let z = helper(x, y)

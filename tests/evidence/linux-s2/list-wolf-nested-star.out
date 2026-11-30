@@ -1,4 +1,4 @@
-0xa530 is in inner (/work/fixtures/wolf/nested/main.lu:2).
+0x50f0 is in inner (/work/fixtures/wolf/nested/main.lu:2).
 1	fn inner(n: int) -> int {
 2	    let doubled = n * 2
 3	    doubled + 1

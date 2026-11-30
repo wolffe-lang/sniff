@@ -1,5 +1,5 @@
 Reading symbols from /work/target/session-fixtures/wolf/loops/wolf-debug/prog...
-Breakpoint 1 at 0xa535: file /work/fixtures/wolf/loops/main.lu, line 2.
+Breakpoint 1 at 0x5153: file /work/fixtures/wolf/loops/main.lu, line 2.
 Starting program: /work/target/session-fixtures/wolf/loops/wolf-debug/prog 
 
 Breakpoint 1, sum (n=4) at /work/fixtures/wolf/loops/main.lu:2

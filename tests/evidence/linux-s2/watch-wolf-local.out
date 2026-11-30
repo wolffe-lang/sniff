@@ -1,4 +1,4 @@
-Temporary breakpoint 1 at 0xa54d: file /work/fixtures/wolf/loops/main.lu, line 4.
+Temporary breakpoint 1 at 0x516b: file /work/fixtures/wolf/loops/main.lu, line 4.
 
 Temporary breakpoint 1, sum (n=4) at /work/fixtures/wolf/loops/main.lu:4
 4	    while i < n {
@@ -27,6 +27,6 @@ sum (n=4) at /work/fixtures/wolf/loops/main.lu:6
 
 Watchpoint 2 deleted because the program has left the block in
 which its expression is valid.
-0x000055555555e5ee in main () at /work/fixtures/wolf/loops/main.lu:11
+0x0000555555559102 in main () at /work/fixtures/wolf/loops/main.lu:11
 11	    let answer = sum(4)
 [Inferior 1 (process <PID>) exited normally]
