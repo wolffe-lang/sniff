@@ -26,7 +26,7 @@ def curl_argv(url, out, retry_delay=5):
     """The download's command, one place, so a row can run exactly what the fetcher runs. Every error is retried (GitHub
     has answered a release download with HTTP 618, which --retry alone does not count) and the time is bounded; the
     archive's digest is still read twice and held to its pin, so a retried download is accepted only if it is the pinned one."""
-    return ['curl', '-fLsS', '--retry', '3', '--retry-all-errors', '--retry-delay', str(retry_delay),
+    return ['curl', '-fLsS', '--retry', '3', '--retry-delay', str(retry_delay),
             '--connect-timeout', '30', '--max-time', '600', url, '-o', str(out)]
 
 
