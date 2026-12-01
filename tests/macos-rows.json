@@ -280,7 +280,7 @@
    "drop": [
     {
      "line": 7,
-     "text": "s = 0",
+     "text": "s = 93824992631552",
      "why": "reads uninitialised stack (s): its value is whatever the stack held"
     }
    ]
@@ -291,7 +291,7 @@
    "drop": [
     {
      "line": 14,
-     "text": "answer = 140737354125312",
+     "text": "answer = 93824992252120",
      "why": "reads uninitialised stack (answer): its value is whatever the stack held"
     }
    ]
@@ -306,7 +306,7 @@
    "drop": [
     {
      "line": 27,
-     "text": "total = 140737354125312",
+     "text": "total = 93824992252120",
      "why": "reads uninitialised stack (total): its value is whatever the stack held"
     }
    ]
@@ -466,8 +466,8 @@
    "kind": "linux",
    "drop": [
     {
-     "match": "^1\\.2 ",
-     "why": "the second location's offset inside main is arm64's prologue, not x86-64's"
+     "match": "^1\\.1 ",
+     "why": "the first location is the entry shim, which sorts before the program's main since wolf 0.2.42: its offset inside main is arm64's prologue, not x86-64's"
     }
    ]
   },
