@@ -55,7 +55,7 @@ def main():
         archive = downloads / filename
         if not archive.exists():
             url = f'https://github.com/{pin["repo"]}/releases/download/v{pin["version"]}/{filename}'
-            download(url, archive)
+            subprocess.run(['curl', '-fLsS', '--retry', '3', url, '-o', str(archive)], check=True)
         first, second = digest(archive), digest(archive)
         if first != pin[target] or second != first:
             raise ValueError('archive digest mismatch: ' + filename)
