@@ -69,6 +69,7 @@ if [ -n "${SNIFF_ARCHIVES:-}" ]; then fetch+=(--archive-dir "$SNIFF_ARCHIVES"); 
 step toolchain "${fetch[@]}"
 wolf=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tools"]["wolf"]["root"]+"/wolf")' "$stage/manifest.json")
 lupin=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["tools"]["lupin"]["root"]+"/lupin")' "$stage/manifest.json")
+step format "$wolf" fmt --check src
 step reader-unit python3 -I tools/test-readers.py --wolf "$wolf"
 step sniff-build "$wolf" build src/main.lu --no-cache -o "$root/target/sniff"
 step version-printed python3 -I tools/check-version --bin "$root/target/sniff"
