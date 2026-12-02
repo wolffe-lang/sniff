@@ -2,7 +2,7 @@
 
 // sniff, a debugger in wolf. S1 ships the read-only `dump` command.
 
-use dump
+use  dump
 use session
 
 /// The version the program prints; `src/wolf.pkg` names the same number and
