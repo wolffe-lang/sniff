@@ -348,7 +348,7 @@ fn format_bytes(p: Prog, s: Session, t: int, b: List[byte], top: bool) -> str {
     if tag == tag_base {
         let enc = attr_uint(p, st, 62, 0)
         let v = le_u64(b, size)
-        if enc == 1 { return hex_text(v) }
+        if enc == 0 { return hex_text(v) }
         if enc == 2 {
             if v == 0 { return "false" }
             if v == 1 { return "true" }
