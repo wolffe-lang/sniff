@@ -4,6 +4,7 @@ use numfmt
 // enums. Anything the DWARF does not describe is named, never invented.
 
 use platform
+use readers
 
 /// A value read from the child (or built by the expression evaluator).
 struct Val {
@@ -474,4 +475,22 @@ fn same_bytes(b: List[byte], x: int, y: int, n: int) -> bool {
         i += 1
     }
     true
+}
+
+/// Exercise the base-type value path with a synthetic DWARF encoding and byte size.
+pub fn base_value_for_test(enc: u64, size: int, bytes: List[byte], top: bool) -> str {
+    var p = prog_failed("")
+    p.info.entries = [readers.DwarfEntry {
+        offset: 0, unit: 0, parent: -1, depth: 0, code: 1, tag: tag_base,
+        has_children: false, is_null: false, first_attribute: 0, attribute_count: 2,
+    }]
+    let span = readers.ByteSpan { start: 0, length: 0 }
+    let a = readers.DwarfValue { declared_form: 11, form: 11, raw: enc, signed_value: 0, bytes: copy span }
+    let b = readers.DwarfValue { declared_form: 11, form: 11, raw: size as u64, signed_value: 0, bytes: copy span }
+    p.info.attributes = [
+        readers.DwarfAttribute { entry: 0, attribute: 62, value: a },
+        readers.DwarfAttribute { entry: 0, attribute: 11, value: b },
+    ]
+    let s = session_new(copy p)
+    format_bytes(p, s, 0, bytes, top)
 }

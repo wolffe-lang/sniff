@@ -1,4 +1,7 @@
 {
+  "address_test.lu": [
+    "address-base-hex"
+  ],
   "bytes_test.lu": [
     "bytes-fixed-widths",
     "bytes-bounds-and-work",
