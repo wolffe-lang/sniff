@@ -1,9 +1,9 @@
+use numfmt
 // Types and values: reading a variable's bytes from a stopped frame and
 // printing them as gdb does for base types, pointers, arrays, structs and
 // enums. Anything the DWARF does not describe is named, never invented.
 
 use platform
-use numfmt
 
 /// A value read from the child (or built by the expression evaluator).
 struct Val {
@@ -22,23 +22,41 @@ fn val_fail(why: str) -> Val {
 
 /// DW_TAG values used here.
 const tag_array: u64 = 1
+
 const tag_enum: u64 = 4
+
 const tag_formal: u64 = 5
+
 const tag_block: u64 = 11
+
 const tag_member: u64 = 13
+
 const tag_pointer: u64 = 15
+
 const tag_reference: u64 = 16
+
 const tag_struct: u64 = 19
+
 const tag_subroutine_type: u64 = 21
+
 const tag_typedef: u64 = 22
+
 const tag_union: u64 = 23
+
 const tag_subrange: u64 = 33
+
 const tag_base: u64 = 36
+
 const tag_const: u64 = 38
+
 const tag_enumerator: u64 = 40
+
 const tag_variable: u64 = 52
+
 const tag_volatile: u64 = 53
+
 const tag_restrict: u64 = 55
+
 const tag_rvalue_reference: u64 = 66
 
 /// Strip typedefs and qualifiers; -1 means void (no type attribute).
@@ -84,7 +102,9 @@ fn is_reference_tag(tag: u64) -> bool { tag == tag_reference || tag == tag_rvalu
 fn array_count(p: Prog, arr: int) -> int {
     var e = arr + 1
     while e < p.info.entries.len && p.info.entries[e].depth > p.info.entries[arr].depth {
-        if !p.info.entries[e].is_null && p.info.entries[e].tag == tag_subrange && p.info.entries[e].depth == p.info.entries[arr].depth + 1 {
+        if !p.info.entries[e].is_null &&
+            p.info.entries[e].tag == tag_subrange &&
+            p.info.entries[e].depth == p.info.entries[arr].depth + 1 {
             let c = attr_at(p, e, 55)
             if c >= 0 { return p.info.attributes[c].value.raw as int }
             let u = attr_at(p, e, 47)
@@ -99,26 +119,42 @@ fn array_count(p: Prog, arr: int) -> int {
 /// Synthetic type ids for values that have no DIE: -2 int, -3 long, -4 unsigned
 /// long, -5 void *, -6 void (*)(); <= -1000 is a pointer to DIE (-1000 - id).
 const ty_int: int = 0 - 2
+
 const ty_long: int = 0 - 3
+
 const ty_ulong: int = 0 - 4
+
 const ty_voidp: int = 0 - 5
+
 const ty_codep: int = 0 - 6
+
 /// The expression evaluator's builtin C types (S5): unsigned int, char, unsigned char, short,
 /// unsigned short, double, float and _Bool; and wolf's untyped integer and float literals, which
 /// take the type of the other operand ([type.numlit]). ty_none is no type at all.
 const ty_uint: int = 0 - 7
+
 const ty_char: int = 0 - 8
+
 const ty_uchar: int = 0 - 9
+
 const ty_short: int = 0 - 10
+
 const ty_ushort: int = 0 - 11
+
 const ty_double: int = 0 - 12
+
 const ty_float: int = 0 - 13
+
 const ty_bool: int = 0 - 14
+
 const ty_lit_int: int = 0 - 15
+
 const ty_lit_float: int = 0 - 16
+
 /// A symbol of the program with no debug information (a data symbol of the ELF symbol table): its address
 /// alone, until a cast says what is there.
 const ty_nodebug: int = 0 - 17
+
 const ty_none: int = 0 - 999
 
 /// The synthetic type of a pointer to DIE k, or to one of C's builtin types (-1000 - k: -998 to -986).
@@ -195,7 +231,7 @@ fn le_u64(b: List[byte], n: int) -> u64 {
     var v: u64 = 0
     var i = 0
     while i < n && i < 8 && i < b.len {
-        v = v | ((b[i] as int as u64) << (8 * i as u64))
+        v = v | b[i] as int as u64 << 8 * i as u64
         i += 1
     }
     v
@@ -204,9 +240,9 @@ fn le_u64(b: List[byte], n: int) -> u64 {
 fn sign_extend(v: u64, size: int) -> i64 {
     if size >= 8 { return platform.bits_i64(v) }
     let bits = (size * 8) as u64
-    let sign: u64 = (1 as u64) << (bits - 1)
+    let sign: u64 = 1 as u64 << bits - 1
     if v & sign == 0 { return platform.bits_i64(v) }
-    platform.bits_i64(v | !(((1 as u64) << bits) - 1))
+    platform.bits_i64(v | !((1 as u64 << bits) - 1))
 }
 
 fn hex_text(v: u64) -> str {
@@ -230,8 +266,8 @@ fn char_escape(c: int, quote: int) -> str {
         return str_from_utf8(b) else { "?" }
     }
     let o2 = c % 8
-    let o1 = (c / 8) % 8
-    let o0 = (c / 64) % 8
+    let o1 = c / 8 % 8
+    let o0 = c / 64 % 8
     "\\{o0}{o1}{o2}"
 }
 
@@ -249,7 +285,9 @@ fn read_cstring(s: Session, addr: u64) -> str {
         let r = src_read(s, addr + n as u64, 1)
         if !r.ok { return "<error: Cannot access memory at address 0x{addr + n as u64:x}>" }
         let c = r.data[0] as int
-        if c == 0 { done = true } else {
+        if c == 0 {
+            done = true
+        } else {
             out = "{out}{char_escape(c, 34)}"
             n += 1
         }
@@ -293,7 +331,8 @@ fn format_bytes(p: Prog, s: Session, t: int, b: List[byte], top: bool) -> str {
         let v = le_u64(b, 8)
         var text = hex_text(v)
         let k = 0 - 1000 - t
-        let to_char = ty_is_ptr(t) && (k == ty_char || k == ty_uchar || (k >= 0 && is_char_type(p, k)))
+        let to_char = ty_is_ptr(t) &&
+            (k == ty_char || k == ty_uchar || k >= 0 && is_char_type(p, k))
         if to_char && v != 0 {
             text = "{text} {read_cstring(s, v)}"
         }
@@ -387,7 +426,11 @@ fn format_bytes(p: Prog, s: Session, t: int, b: List[byte], top: bool) -> str {
         let at = le_u64(b, 8)
         let inner = attr_ref(p, st, 73)
         let r = src_read(s, at, ty_size(p, inner))
-        let body = if r.ok { format_bytes(p, s, inner, r.data, false) } else { "<error: Cannot access memory at address {hex_text(at)}>" }
+        let body = if r.ok {
+            format_bytes(p, s, inner, r.data, false)
+        } else {
+            "<error: Cannot access memory at address {hex_text(at)}>"
+        }
         if top { return "({ty_name(p, t)}) @{hex_text(at)}: {body}" }
         return "@{hex_text(at)}: {body}"
     }
@@ -396,7 +439,9 @@ fn format_bytes(p: Prog, s: Session, t: int, b: List[byte], top: bool) -> str {
         var first = true
         var e = st + 1
         while e < p.info.entries.len && p.info.entries[e].depth > p.info.entries[st].depth {
-            if !p.info.entries[e].is_null && p.info.entries[e].tag == tag_member && p.info.entries[e].depth == p.info.entries[st].depth + 1 {
+            if !p.info.entries[e].is_null &&
+                p.info.entries[e].tag == tag_member &&
+                p.info.entries[e].depth == p.info.entries[st].depth + 1 {
                 let ui = p.info.entries[e].unit
                 let off = attr_uint(p, e, 56, 0) as int
                 let mt = attr_ref(p, e, 73)

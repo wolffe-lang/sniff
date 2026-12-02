@@ -80,10 +80,13 @@ pub fn uint_le(data: List[byte], mut c: Cursor, width: int) -> u64 ! ReadError {
     if width == 1 { return b0 }
     let b1 = data[s + 1] as int as u64
     if width == 2 { return b0 | b1 << 8 }
-    let low = b0 | b1 << 8 | (data[s + 2] as int as u64) << 16 | (data[s + 3] as int as u64) << 24
+    let low = b0 | b1 << 8 | data[s + 2] as int as u64 << 16 | data[s + 3] as int as u64 << 24
     if width == 4 { return low }
-    low | (data[s + 4] as int as u64) << 32 | (data[s + 5] as int as u64) << 40 |
-        (data[s + 6] as int as u64) << 48 | (data[s + 7] as int as u64) << 56
+    low |
+        data[s + 4] as int as u64 << 32 |
+        data[s + 5] as int as u64 << 40 |
+        data[s + 6] as int as u64 << 48 |
+        data[s + 7] as int as u64 << 56
 }
 
 /// Decode up to ten unsigned LEB128 octets. Missing terminators and bits

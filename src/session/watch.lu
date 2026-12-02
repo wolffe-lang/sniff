@@ -9,7 +9,9 @@
 use platform
 
 const wk_write: int = 1
+
 const wk_read: int = 2
+
 const wk_access: int = 3
 
 /// One watchpoint. addr is a runtime address; old holds the value last reported or set.
@@ -48,7 +50,9 @@ fn names_a_local(s: Session, text: str) -> bool {
     var i = 0
     while i < toks.len {
         let t = copy toks[i]
-        let after_member = i > 0 && toks[i - 1].kind == tk_op && (toks[i - 1].text == "." || toks[i - 1].text == "->")
+        let after_member = i > 0 &&
+            toks[i - 1].kind == tk_op &&
+            (toks[i - 1].text == "." || toks[i - 1].text == "->")
         if t.kind == tk_ident && !after_member {
             let v = find_var(s, t.text)
             if v.ok { return true }
@@ -73,7 +77,9 @@ fn cmd_watch(mut s: Session, rest: str, kind: int) -> str {
     }
     let len = ty_size(s.prog, v.ty)
     if len != 1 && len != 2 && len != 4 && len != 8 || v.addr % len as u64 != 0 {
-        if kind == wk_write { return "sniff has no software watchpoints; `{text}' is not an aligned 1, 2, 4 or 8 bytes." }
+        if kind == wk_write {
+            return "sniff has no software watchpoints; `{text}' is not an aligned 1, 2, 4 or 8 bytes."
+        }
         return "Expression cannot be implemented with read/access watchpoint."
     }
     var used = 0
@@ -92,11 +98,37 @@ fn cmd_watch(mut s: Session, rest: str, kind: int) -> str {
     }
     let num = s.bp_next
     s.bp_next += 1
-    (mut s.watches).push(Watch { num: num, kind: kind, expr: text, addr: v.addr, len: len, ty: v.ty, old: copy v.bytes,
-        hits: 0, enabled: true, scope_cfa: cfa, scope_ret: ret })
+    (mut s.watches).push(Watch {
+        num: num,
+        kind: kind,
+        expr: text,
+        addr: v.addr,
+        len: len,
+        ty: v.ty,
+        old: copy v.bytes,
+        hits: 0,
+        enabled: true,
+        scope_cfa: cfa,
+        scope_ret: ret,
+    })
     if ret != 0 {
-        (mut s.bps).push(Bp { num: 0, addr: ret, hits: 0, temp: false, enabled: true, internal: true, abs: true, ignore: 0,
-            loc: 0, nloc: 1, orig: 0, inserted: false, cond: "", watch_end: num, hw: false })
+        (mut s.bps).push(Bp {
+            num: 0,
+            addr: ret,
+            hits: 0,
+            temp: false,
+            enabled: true,
+            internal: true,
+            abs: true,
+            ignore: 0,
+            loc: 0,
+            nloc: 1,
+            orig: 0,
+            inserted: false,
+            cond: "",
+            watch_end: num,
+            hw: false,
+        })
     }
     emit_line(mut s, "{watch_label(kind)} {num}: {text}")
     ""
@@ -112,7 +144,13 @@ fn arm_watches(mut s: Session) -> str {
         if s.watches[i].enabled {
             (mut addrs).push(s.watches[i].addr)
             (mut lens).push(s.watches[i].len)
-            (mut kinds).push(if s.watches[i].kind == wk_write { platform.watch_write } else { platform.watch_access })
+            (mut kinds).push(
+                if s.watches[i].kind == wk_write {
+                    platform.watch_write
+                } else {
+                    platform.watch_access
+                },
+            )
         }
         i += 1
     }
@@ -227,7 +265,10 @@ fn delete_watch(mut s: Session, num: int) -> bool {
 /// The `info breakpoints` / `info watchpoints` row of watch w.
 fn watch_row(mut s: Session, w: Watch, width: int) {
     let enb = if w.enabled { "y" } else { "n" }
-    emit_line(mut s, "{pad_right("{w.num}", 8)}{pad_right(watch_type_text(w.kind), 15)}{pad_right("keep", 5)}{pad_right(enb, 4)}{pad_right("", width + 1)}{w.expr}")
+    emit_line(
+        mut s,
+        "{pad_right("{w.num}", 8)}{pad_right(watch_type_text(w.kind), 15)}{pad_right("keep", 5)}{pad_right(enb, 4)}{pad_right("", width + 1)}{w.expr}",
+    )
     if w.hits > 0 {
         let times = if w.hits == 1 { "time" } else { "times" }
         emit_line(mut s, "\tbreakpoint already hit {w.hits} {times}")
@@ -367,7 +408,10 @@ fn cmd_condition(mut s: Session, rest: str) -> str {
     var found = false
     var i = 0
     while i < s.bps.len {
-        if s.bps[i].num == n.addr as int && !s.bps[i].internal { s.bps[i].cond = cond; found = true }
+        if s.bps[i].num == n.addr as int && !s.bps[i].internal {
+            s.bps[i].cond = cond
+            found = true
+        }
         i += 1
     }
     if !found { return "No breakpoint number {parts[0]}." }

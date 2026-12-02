@@ -3,7 +3,6 @@
 
 use std.io
 
-
 /// gdb prints an exit code as %#o: a leading zero and octal digits.
 fn octal2(n: int) -> str {
     var digits = ""
@@ -29,7 +28,10 @@ fn report_end(mut s: Session, e: Event) {
         }
     } else if e.kind == ev_signaled {
         emit_line(mut s, "")
-        emit_line(mut s, "Program terminated with signal {signal_name(e.signal)}, {signal_description(e.signal)}.")
+        emit_line(
+            mut s,
+            "Program terminated with signal {signal_name(e.signal)}, {signal_description(e.signal)}.",
+        )
         emit_line(mut s, "The program no longer exists.")
     }
 }
@@ -105,8 +107,15 @@ fn unescape_echo(text: str) -> str {
         let c = b[i] as int
         if c == 92 && i + 1 < b.len {
             let n = b[i + 1] as int
-            if n == 110 { out = "{out}\n" } else if n == 116 { out = "{out}\t" } else if n == 92 { out = "{out}\\" }
-            else { out = "{out}{char_text(n)}" }
+            if n == 110 {
+                out = "{out}\n"
+            } else if n == 116 {
+                out = "{out}\t"
+            } else if n == 92 {
+                out = "{out}\\"
+            } else {
+                out = "{out}{char_text(n)}"
+            }
             i += 2
         } else {
             out = "{out}{char_text(c)}"
@@ -130,9 +139,13 @@ fn repeat_cmd(mut s: Session, rest: str, kind: int) -> str {
     while i < n {
         if !s.alive { return "The program is not being run." }
         var err = ""
-        if kind == 1 { err = step_lines(mut s, false, false) }
-        else if kind == 2 { err = step_lines(mut s, true, false) }
-        else { err = step_lines(mut s, true, true) }
+        if kind == 1 {
+            err = step_lines(mut s, false, false)
+        } else if kind == 2 {
+            err = step_lines(mut s, true, false)
+        } else {
+            err = step_lines(mut s, true, true)
+        }
         if err.len() > 0 { return err }
         i += 1
     }
@@ -142,7 +155,9 @@ fn repeat_cmd(mut s: Session, rest: str, kind: int) -> str {
 /// sniff's own maintenance commands (not gdb's): `maint frames` names, per frame,
 /// whether it was unwound through CFI or through the frame-pointer fallback.
 fn cmd_maint(mut s: Session, rest: str) -> str {
-    if rest.trim() != "frames" { return "Undefined maintenance command: \"{rest.trim()}\".  Try \"help maintenance\"." }
+    if rest.trim() != "frames" {
+        return "Undefined maintenance command: \"{rest.trim()}\".  Try \"help maintenance\"."
+    }
     if !has_stack(s) { return "No stack." }
     var i = 0
     while i < s.frames.len {
@@ -159,16 +174,26 @@ fn cmd_info(mut s: Session, rest: str) -> str {
     let what = parts[0]
     var more = ""
     if parts.len > 1 { more = parts[1] }
-    if what == "breakpoints" || what == "break" || what == "b" || what == "breakpoint" { return cmd_info_breakpoints(mut s) }
-    if what == "watchpoints" || what == "wat" || what == "watch" { return cmd_info_watchpoints(mut s) }
+    if what == "breakpoints" || what == "break" || what == "b" || what == "breakpoint" {
+        return cmd_info_breakpoints(mut s)
+    }
+    if what == "watchpoints" || what == "wat" || what == "watch" {
+        return cmd_info_watchpoints(mut s)
+    }
     if what == "display" { return cmd_info_display(mut s) }
     if what == "threads" || what == "thread" { return cmd_info_threads(mut s, more) }
-    if what == "signals" || what == "signal" || what == "handle" { return cmd_info_signals(mut s, more) }
+    if what == "signals" || what == "signal" || what == "handle" {
+        return cmd_info_signals(mut s, more)
+    }
     if what == "locals" || what == "lo" { return cmd_info_locals(mut s) }
     if what == "args" || what == "ar" { return cmd_info_args(mut s) }
-    if what == "registers" || what == "r" || what == "reg" || what == "all-registers" { return cmd_info_registers(mut s, more) }
+    if what == "registers" || what == "r" || what == "reg" || what == "all-registers" {
+        return cmd_info_registers(mut s, more)
+    }
     // `info proc mappings` over a core (its NT_FILE); of `info proc`, sniff has only that
-    if what == "proc" && more.trim() == "mappings" && s.core_on && !s.alive { return core_mappings(mut s) }
+    if what == "proc" && more.trim() == "mappings" && s.core_on && !s.alive {
+        return core_mappings(mut s)
+    }
     if gdb_only_info_sub(what) { return not_implemented("info {what}") }
     "Undefined info command: \"{rest.trim()}\".  Try \"help info\"."
 }
@@ -193,11 +218,15 @@ fn exec_line(mut s: Session, ln: str) -> str {
 
 fn dispatch(mut s: Session, word: str, rest: str, text: str) -> str {
     if word == "run" || word == "r" { return cmd_run(mut s, rest) }
-    if word == "continue" || word == "c" || word == "cont" || word == "fg" { return cmd_continue(mut s, rest) }
+    if word == "continue" || word == "c" || word == "cont" || word == "fg" {
+        return cmd_continue(mut s, rest)
+    }
     if word == "kill" || word == "k" { return cmd_kill(mut s, rest) }
     if word == "target" { return cmd_target(mut s, rest) }
     if word == "disconnect" { return cmd_disconnect(mut s, rest) }
-    if word == "break" || word == "b" || word == "br" || word == "bre" || word == "brea" { return cmd_break(mut s, rest, false) }
+    if word == "break" || word == "b" || word == "br" || word == "bre" || word == "brea" {
+        return cmd_break(mut s, rest, false)
+    }
     if word == "tbreak" || word == "tb" { return cmd_break(mut s, rest, true) }
     if word == "hbreak" { return cmd_hbreak(mut s, rest) }
     if word == "delete" || word == "d" || word == "del" { return cmd_delete(mut s, rest) }
@@ -225,14 +254,18 @@ fn dispatch(mut s: Session, word: str, rest: str, text: str) -> str {
     if word == "stepi" || word == "si" { return repeat_cmd(mut s, rest, 4) }
     if word == "nexti" || word == "ni" { return repeat_cmd(mut s, rest, 5) }
     if word == "finish" || word == "fin" { return finish_frame(mut s, s.sel, false, s.tty) }
-    if word == "print" || word == "p" || word == "inspect" || word == "call" { return cmd_print(mut s, rest) }
+    if word == "print" || word == "p" || word == "inspect" || word == "call" {
+        return cmd_print(mut s, rest)
+    }
     if word.starts_with("print/") || word.starts_with("p/") || word.starts_with("output/") {
         let fmt = word.splitn("/", 2)[1]
         if word.starts_with("output/") { return cmd_output(mut s, "/{fmt} {rest}") }
         return cmd_print(mut s, "/{fmt} {rest}")
     }
     if word == "output" { return cmd_output(mut s, rest) }
-    if word == "x" || word.starts_with("x/") { return cmd_x(mut s, if word == "x" { rest } else { "{str_from(word, 1)} {rest}" }) }
+    if word == "x" || word.starts_with("x/") {
+        return cmd_x(mut s, if word == "x" { rest } else { "{str_from(word, 1)} {rest}" })
+    }
     if word == "quit" || word == "q" || word == "exit" { s.quit = true; return "" }
     if word == "echo" { emit(mut s, unescape_echo(skip_blanks(rest))); return "" }
     if word == "info" || word == "i" || word == "inf" { return cmd_info(mut s, rest) }
@@ -245,7 +278,7 @@ fn dispatch(mut s: Session, word: str, rest: str, text: str) -> str {
 
 /// Run a command script; the first error aborts the rest, as gdb does for -x.
 fn run_script(mut s: Session, path: str) -> int {
-    let raw = fs_read_bytes(path) else { 
+    let raw = fs_read_bytes(path) else {
         eprint("{path}: No such file or directory.")
         return 1
     }
@@ -275,9 +308,22 @@ fn repeat_of(line: str, err: str) -> str {
     let text = line.trim()
     if text.starts_with("#") { return "" }
     let word = text.splitn(" ", 2)[0]
-    if word == "run" || word == "r" || word == "delete" || word == "d" || word == "del" || word == "display" ||
-       word == "disp" || word.starts_with("display/") || word == "undisplay" || word == "undisp" ||
-       word == "condition" || word == "quit" || word == "q" || word == "exit" { return "" }
+    if word == "run" ||
+        word == "r" ||
+        word == "delete" ||
+        word == "d" ||
+        word == "del" ||
+        word == "display" ||
+        word == "disp" ||
+        word.starts_with("display/") ||
+        word == "undisplay" ||
+        word == "undisp" ||
+        word == "condition" ||
+        word == "quit" ||
+        word == "q" ||
+        word == "exit" {
+        return ""
+    }
     if err.len() == 0 && (word == "list" || word == "l") {
         if str_from(text, word.len()).trim() == "-" { return "list -" }
         return "list"
@@ -316,8 +362,7 @@ pub fn session_main(args: List[str]) -> int {
     var i: int = 0
     while i < args.len {
         let a = args[i]
-        if a == "-batch" || a == "--batch" {
-        } else if a == "-x" && i + 1 < args.len {
+        if a == "-batch" || a == "--batch" {} else if a == "-x" && i + 1 < args.len {
             i += 1
             script = args[i]
         } else if a == "-p" && i + 1 < args.len {
@@ -368,8 +413,7 @@ pub fn session_main(args: List[str]) -> int {
         flush_out(mut s)
         if why.len() > 0 { eprint(why) }
     }
-    if script.len() > 0 { rc = run_script(mut s, script) }
-    else { rc = run_interactive(mut s) }
+    if script.len() > 0 { rc = run_script(mut s, script) } else { rc = run_interactive(mut s) }
     // a process sniff attached to goes on; a program it started is killed
     if s.alive && s.attached { detach_process(mut s) }
     if s.alive { kill_process(mut s) }

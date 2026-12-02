@@ -20,8 +20,10 @@ pub error TdescError = {
 
 /// The most registers one description may name.
 pub const register_cap: int = 1024
+
 /// How deep inclusions may nest (an annex that includes an annex that ...).
 pub const include_cap: int = 4
+
 /// The most bytes of description text, every annex counted.
 pub const text_cap: int = 1048576
 
@@ -102,7 +104,13 @@ fn space(c: int) -> bool {
 }
 
 fn name_byte(c: int) -> bool {
-    (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 45 || c == 95 || c == 58 || c == 46
+    c >= 97 && c <= 122 ||
+        c >= 65 && c <= 90 ||
+        c >= 48 && c <= 57 ||
+        c == 45 ||
+        c == 95 ||
+        c == 58 ||
+        c == 46
 }
 
 /// The five predefined entities of XML in an attribute value or text.
@@ -112,11 +120,31 @@ fn unescape(s: str) -> str {
     var i: int = 0
     while i < d.len {
         if d[i] as int == 38 {
-            if starts(d, i, "&lt;") { (mut out).push(60 as byte); i += 4; continue }
-            if starts(d, i, "&gt;") { (mut out).push(62 as byte); i += 4; continue }
-            if starts(d, i, "&amp;") { (mut out).push(38 as byte); i += 5; continue }
-            if starts(d, i, "&quot;") { (mut out).push(34 as byte); i += 6; continue }
-            if starts(d, i, "&apos;") { (mut out).push(39 as byte); i += 6; continue }
+            if starts(d, i, "&lt;") {
+                (mut out).push(60 as byte)
+                i += 4
+                continue
+            }
+            if starts(d, i, "&gt;") {
+                (mut out).push(62 as byte)
+                i += 4
+                continue
+            }
+            if starts(d, i, "&amp;") {
+                (mut out).push(38 as byte)
+                i += 5
+                continue
+            }
+            if starts(d, i, "&quot;") {
+                (mut out).push(34 as byte)
+                i += 6
+                continue
+            }
+            if starts(d, i, "&apos;") {
+                (mut out).push(39 as byte)
+                i += 6
+                continue
+            }
         }
         (mut out).push(d[i])
         i += 1
@@ -139,7 +167,9 @@ fn tag(d: List[byte], at: int) -> Tag ! TdescError {
         while i < d.len && space(d[i] as int) { i += 1 }
         if i >= d.len { return bad_xml }
         let c = d[i] as int
-        if c == 62 { return Tag { name: name, attrs: attrs, closing: closing, empty: false, end: i + 1 } }
+        if c == 62 {
+            return Tag { name: name, attrs: attrs, closing: closing, empty: false, end: i + 1 }
+        }
         if c == 47 {
             if i + 1 < d.len && d[i + 1] as int == 62 {
                 return Tag { name: name, attrs: attrs, closing: closing, empty: true, end: i + 2 }
@@ -289,7 +319,14 @@ fn walk(text: str, annexes: List[Annex], depth: int, mut w: Walk) -> () ! TdescE
             if has_attr(t, "regnum") { num = decimal(attr(t, "regnum"))? }
             var ty = attr(t, "type")
             if ty == "" { ty = "int" }
-            (mut w.regs).push(Reg { name: name, bitsize: bits, regnum: num, type_name: ty, group: attr(t, "group"), feature: w.feature })
+            (mut w.regs).push(Reg {
+                name: name,
+                bitsize: bits,
+                regnum: num,
+                type_name: ty,
+                group: attr(t, "group"),
+                feature: w.feature,
+            })
             (mut w.lowered).push(ln)
             w.next = num + 1
             continue
@@ -320,15 +357,63 @@ pub fn parse(main: str, annexes: List[Annex]) -> Desc ! TdescError {
     let none_f: List[str] = []
     let none_r: List[Reg] = []
     let none_l: List[str] = []
-    var w = Walk { architecture: "", osabi: "", features: none_f, regs: none_r, lowered: none_l, feature: "", next: 0, seen: 0 }
+    var w = Walk {
+        architecture: "",
+        osabi: "",
+        features: none_f,
+        regs: none_r,
+        lowered: none_l,
+        feature: "",
+        next: 0,
+        seen: 0,
+    }
     walk(main, annexes, 0, mut w)?
     Desc { architecture: w.architecture, osabi: w.osabi, features: w.features, regs: w.regs }
 }
 
 fn i386_core_names() -> List[str] {
-    ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15",
-     "rip", "eflags", "cs", "ss", "ds", "es", "fs", "gs", "st0", "st1", "st2", "st3", "st4", "st5", "st6", "st7",
-     "fctrl", "fstat", "ftag", "fiseg", "fioff", "foseg", "fooff", "fop"]
+    [
+        "rax",
+        "rbx",
+        "rcx",
+        "rdx",
+        "rsi",
+        "rdi",
+        "rbp",
+        "rsp",
+        "r8",
+        "r9",
+        "r10",
+        "r11",
+        "r12",
+        "r13",
+        "r14",
+        "r15",
+        "rip",
+        "eflags",
+        "cs",
+        "ss",
+        "ds",
+        "es",
+        "fs",
+        "gs",
+        "st0",
+        "st1",
+        "st2",
+        "st3",
+        "st4",
+        "st5",
+        "st6",
+        "st7",
+        "fctrl",
+        "fstat",
+        "ftag",
+        "fiseg",
+        "fioff",
+        "foseg",
+        "fooff",
+        "fop",
+    ]
 }
 
 /// What an x86-64 description lacks of the i386 Features node's required set: the feature

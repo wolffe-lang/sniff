@@ -19,7 +19,16 @@ fn thr_index(s: Session, tid: int) -> int {
 
 /// The program's threads at its start: the leader alone, selected.
 fn thr_reset(mut s: Session) {
-    s.thr = [Thr { num: 1, tid: platform.target_current_thread(s.inferior), tls: 0, running: false, pending: 0 - 1, expect_stop: false }]
+    s.thr = [
+        Thr {
+            num: 1,
+            tid: platform.target_current_thread(s.inferior),
+            tls: 0,
+            running: false,
+            pending: 0 - 1,
+            expect_stop: false,
+        },
+    ]
     s.thr_cur = 0
     s.thr_next = 2
     s.thr_multi = false
@@ -91,7 +100,14 @@ fn thr_name(s: Session, i: int) -> str {
 
 /// A new thread, stopped at its first stop: numbered, its thread pointer read, `[New ...]` printed.
 fn thr_add(mut s: Session, tid: int) -> int {
-    var t = Thr { num: s.thr_next, tid: tid, tls: 0, running: false, pending: 0 - 1, expect_stop: false }
+    var t = Thr {
+        num: s.thr_next,
+        tid: tid,
+        tls: 0,
+        running: false,
+        pending: 0 - 1,
+        expect_stop: false,
+    }
     t.tls = src_thread_pointer_of(s, tid)
     s.thr_next += 1
     (mut s.thr).push(t)
@@ -150,7 +166,9 @@ fn thr_clone(mut s: Session, i: int) -> int {
 }
 
 fn is_clone_event(st: int) -> bool {
-    platform.status_stopped(st) && (st >> 16) == platform.event_clone && platform.status_stop_signal(st) == 5
+    platform.status_stopped(st) &&
+        st >> 16 == platform.event_clone &&
+        platform.status_stop_signal(st) == 5
 }
 
 /// Let every stopped thread run: the selected one with sig. A thread holding a kept stop makes nothing run:
@@ -166,7 +184,10 @@ fn resume_all(mut s: Session, sig: int) -> bool {
     i = 0
     while i < s.thr.len {
         if !s.thr[i].running {
-            let r = platform.target_cont(platform.target_thread(s.inferior, s.thr[i].tid), if i == s.thr_cur { sig } else { 0 })
+            let r = platform.target_cont(
+                platform.target_thread(s.inferior, s.thr[i].tid),
+                if i == s.thr_cur { sig } else { 0 },
+            )
             if r < 0 && i == s.thr_cur { return false }
             s.thr[i].running = r >= 0
         }
@@ -183,7 +204,9 @@ fn stop_others(mut s: Session) {
     var i = 0
     while i < s.thr.len {
         if i != s.thr_cur && s.thr[i].running {
-            if platform.target_tgkill(s.inferior, pid, s.thr[i].tid, 19) == 0 { s.thr[i].expect_stop = true }
+            if platform.target_tgkill(s.inferior, pid, s.thr[i].tid, 19) == 0 {
+                s.thr[i].expect_stop = true
+            }
         }
         i += 1
     }
@@ -198,7 +221,7 @@ fn stop_others(mut s: Session) {
                 continue
             }
             s.thr[i].running = false
-            if platform.status_stop_signal(st) == 19 && (st >> 16) == 0 && s.thr[i].expect_stop {
+            if platform.status_stop_signal(st) == 19 && st >> 16 == 0 && s.thr[i].expect_stop {
                 s.thr[i].expect_stop = false
             } else if is_clone_event(st) {
                 // it made a thread on its way to the stop: both stay stopped, and its SIGSTOP is still to come
@@ -260,16 +283,24 @@ fn wait_stop(mut s: Session) -> int {
             continue
         }
         s.thr[k].running = false
-        if platform.status_stop_signal(st) == 19 && (st >> 16) == 0 && s.thr[k].expect_stop {
+        if platform.status_stop_signal(st) == 19 && st >> 16 == 0 && s.thr[k].expect_stop {
             // a SIGSTOP from an earlier stop of every thread, arriving late: not the program's
             s.thr[k].expect_stop = false
-            s.thr[k].running = platform.target_cont(platform.target_thread(s.inferior, w.tid), 0) >= 0
+            s.thr[k].running = platform.target_cont(platform.target_thread(s.inferior, w.tid), 0) >=
+                0
             continue
         }
         if is_clone_event(st) {
             let n = thr_clone(mut s, k)
-            if n >= 0 { s.thr[n].running = platform.target_cont(platform.target_thread(s.inferior, s.thr[n].tid), 0) >= 0 }
-            s.thr[k].running = platform.target_cont(platform.target_thread(s.inferior, w.tid), 0) >= 0
+            if n >= 0 {
+                s.thr[n].running = platform.target_cont(
+                    platform.target_thread(s.inferior, s.thr[n].tid),
+                    0,
+                ) >=
+                    0
+            }
+            s.thr[k].running = platform.target_cont(platform.target_thread(s.inferior, w.tid), 0) >=
+                0
             continue
         }
         thr_select(mut s, k)

@@ -1,4 +1,5 @@
 //! member: false
+
 // The Debug Adapter Protocol's base protocol, its envelope and the requests sniff answers before a program exists:
 // the specification's overview ("Base protocol") and its schema (ProtocolMessage, Request, Response, Event,
 // Capabilities). Pure: nothing here reads standard input; `sniff --dap` feeds what it reads to the same functions.
@@ -143,11 +144,20 @@ fn frame_refusals_row() {
     assert(e2.seq == 0)
     let e3 = dap.decode(b("[1]")) else |e| { assert("{e}" == "not_object"); dap.no_message() }
     assert(e3.seq == 0)
-    let e4 = dap.decode(b("{{\"type\":\"request\",\"command\":\"x\"}}")) else |e| { assert("{e}" == "bad_seq"); dap.no_message() }
+    let e4 = dap.decode(b("{{\"type\":\"request\",\"command\":\"x\"}}")) else |e| {
+        assert("{e}" == "bad_seq")
+        dap.no_message()
+    }
     assert(e4.seq == 0)
-    let e5 = dap.decode(b("{{\"seq\":1,\"type\":\"note\"}}")) else |e| { assert("{e}" == "bad_type"); dap.no_message() }
+    let e5 = dap.decode(b("{{\"seq\":1,\"type\":\"note\"}}")) else |e| {
+        assert("{e}" == "bad_type")
+        dap.no_message()
+    }
     assert(e5.seq == 0)
-    let e6 = dap.decode(b("{{\"seq\":1,\"type\":\"request\"}}")) else |e| { assert("{e}" == "no_command"); dap.no_message() }
+    let e6 = dap.decode(b("{{\"seq\":1,\"type\":\"request\"}}")) else |e| {
+        assert("{e}" == "no_command")
+        dap.no_message()
+    }
     assert(e6.seq == 0)
     print("PASS dap-frame-refusals")
 }
@@ -182,54 +192,104 @@ fn parsed(t: str) -> json.Value {
 }
 
 fn envelope_row() {
-    let m = dap.decode(b("{{\"seq\":5,\"type\":\"request\",\"command\":\"threads\",\"arguments\":{{}}}}")) else { assert(false); return }
+    let m = dap.decode(
+        b("{{\"seq\":5,\"type\":\"request\",\"command\":\"threads\",\"arguments\":{{}}}}"),
+    ) else { assert(false); return }
     assert(m.seq == 5 && m.kind == dap.kind_request && m.command == "threads")
     var s = dap.session()
     // a response carries its own seq, the request's seq, success and the command; sniff counts from 1
     let r = parsed(dap.response(mut s, m, true, "", json.null()))
-    assert(field_int(r, "seq") == 1 && field_str(r, "type") == "response" && field_int(r, "request_seq") == 5)
-    assert(field_bool(r, "success") == 1 && field_str(r, "command") == "threads" && field_str(r, "message") == "<absent>")
+    assert(
+        field_int(r, "seq") == 1 &&
+            field_str(r, "type") == "response" &&
+            field_int(r, "request_seq") == 5,
+    )
+    assert(
+        field_bool(r, "success") == 1 &&
+            field_str(r, "command") == "threads" &&
+            field_str(r, "message") == "<absent>",
+    )
     // an event carries its own seq, counted with the responses
     let e = parsed(dap.event(mut s, "initialized", json.null()))
-    assert(field_int(e, "seq") == 2 && field_str(e, "type") == "event" && field_str(e, "event") == "initialized")
+    assert(
+        field_int(e, "seq") == 2 &&
+            field_str(e, "type") == "event" &&
+            field_str(e, "event") == "initialized",
+    )
     // a response from the client, or an event, decodes by its own type
-    let back = dap.decode(b("{{\"seq\":3,\"type\":\"response\",\"request_seq\":2,\"success\":false,\"command\":\"runInTerminal\",\"message\":\"no\"}}")) else { assert(false); return }
-    assert(back.kind == dap.kind_response && back.request_seq == 2 && !back.success && back.command == "runInTerminal")
+    let back = dap.decode(
+        b(
+            "{{\"seq\":3,\"type\":\"response\",\"request_seq\":2,\"success\":false,\"command\":\"runInTerminal\",\"message\":\"no\"}}",
+        ),
+    ) else { assert(false); return }
+    assert(
+        back.kind == dap.kind_response &&
+            back.request_seq == 2 &&
+            !back.success &&
+            back.command == "runInTerminal",
+    )
     print("PASS dap-envelope")
 }
 
 fn unknown_request_row() {
     var s = dap.session()
-    let m = dap.decode(b("{{\"seq\":9,\"type\":\"request\",\"command\":\"stepBack\",\"arguments\":{{\"threadId\":1}}}}")) else { assert(false); return }
+    let m = dap.decode(
+        b(
+            "{{\"seq\":9,\"type\":\"request\",\"command\":\"stepBack\",\"arguments\":{{\"threadId\":1}}}}",
+        ),
+    ) else { assert(false); return }
     dap.on_message(mut s, m)
     assert(s.out.len == 1 && !s.done)
     let r = parsed(s.out[0])
-    assert(field_int(r, "request_seq") == 9 && field_bool(r, "success") == 0 && field_str(r, "command") == "stepBack")
+    assert(
+        field_int(r, "request_seq") == 9 &&
+            field_bool(r, "success") == 0 &&
+            field_str(r, "command") == "stepBack",
+    )
     assert(field_str(r, "message") == "sniff does not support the request stepBack")
     print("PASS dap-unknown-request")
 }
 
 fn initialize_row() {
     var s = dap.session()
-    let m = dap.decode(b("{{\"seq\":1,\"type\":\"request\",\"command\":\"initialize\",\"arguments\":{{\"adapterID\":\"sniff\",\"linesStartAt1\":true}}}}")) else { assert(false); return }
+    let m = dap.decode(
+        b(
+            "{{\"seq\":1,\"type\":\"request\",\"command\":\"initialize\",\"arguments\":{{\"adapterID\":\"sniff\",\"linesStartAt1\":true}}}}",
+        ),
+    ) else { assert(false); return }
     dap.on_message(mut s, m)
     assert(s.out.len == 1)
     let r = parsed(s.out[0])
     assert(field_bool(r, "success") == 1 && field_str(r, "command") == "initialize")
     let caps = json.get(r, "body") else { assert(false); return }
-    let names = ["supportsConfigurationDoneRequest", "supportsFunctionBreakpoints", "supportsConditionalBreakpoints",
-                 "supportsHitConditionalBreakpoints", "supportsEvaluateForHovers", "supportsSteppingGranularity",
-                 "supportsReadMemoryRequest", "supportsTerminateRequest", "supportTerminateDebuggee"]
+    let names = [
+        "supportsConfigurationDoneRequest",
+        "supportsFunctionBreakpoints",
+        "supportsConditionalBreakpoints",
+        "supportsHitConditionalBreakpoints",
+        "supportsEvaluateForHovers",
+        "supportsSteppingGranularity",
+        "supportsReadMemoryRequest",
+        "supportsTerminateRequest",
+        "supportTerminateDebuggee",
+    ]
     for n in names { assert(field_bool(caps, n) == 1) }
     // exactly these: nothing else is declared
     let keys = json.keys(caps) else { assert(false); return }
     assert(keys.len == names.len)
     // disconnect is answered and ends the session
-    let d = dap.decode(b("{{\"seq\":2,\"type\":\"request\",\"command\":\"disconnect\"}}")) else { assert(false); return }
+    let d = dap.decode(b("{{\"seq\":2,\"type\":\"request\",\"command\":\"disconnect\"}}")) else {
+        assert(false)
+        return
+    }
     dap.on_message(mut s, d)
     assert(s.out.len == 2 && s.done)
     let dr = parsed(s.out[1])
-    assert(field_bool(dr, "success") == 1 && field_str(dr, "command") == "disconnect" && field_int(dr, "request_seq") == 2)
+    assert(
+        field_bool(dr, "success") == 1 &&
+            field_str(dr, "command") == "disconnect" &&
+            field_int(dr, "request_seq") == 2,
+    )
     print("PASS dap-initialize-caps")
 }
 

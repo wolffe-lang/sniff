@@ -26,8 +26,11 @@ pub struct FrameState {
 
 fn frame_state_new() -> FrameState {
     FrameState {
-        cfa_kind: 0, cfa_reg: 0, cfa_offset: 0,
-        cfa_block: readers.ByteSpan { start: 0, length: 0 }, rules: [],
+        cfa_kind: 0,
+        cfa_reg: 0,
+        cfa_offset: 0,
+        cfa_block: readers.ByteSpan { start: 0, length: 0 },
+        rules: [],
     }
 }
 
@@ -56,7 +59,13 @@ fn frame_remove(mut st: FrameState, reg: u64) {
 }
 
 fn frame_rule(reg: u64, kind: int, value: i64) -> FrameRule {
-    FrameRule { reg: reg, kind: kind, value: value, other: 0, block: readers.ByteSpan { start: 0, length: 0 } }
+    FrameRule {
+        reg: reg,
+        kind: kind,
+        value: value,
+        other: 0,
+        block: readers.ByteSpan { start: 0, length: 0 },
+    }
 }
 
 fn frame_signed(v: i64) -> str {
@@ -145,23 +154,49 @@ fn frame_program(
         put(mut o, "  ")
         if op == 64 || op == 2 || op == 3 || op == 4 {
             let delta = wrap_mul(insn.unsigned, cie.code_align)
-            let name = if op == 64 { "DW_CFA_advance_loc" } else if op == 2 { "DW_CFA_advance_loc1" } else if op == 3 { "DW_CFA_advance_loc2" } else { "DW_CFA_advance_loc4" }
+            let name = if op == 64 {
+                "DW_CFA_advance_loc"
+            } else if op == 2 {
+                "DW_CFA_advance_loc1"
+            } else if op == 3 {
+                "DW_CFA_advance_loc2"
+            } else {
+                "DW_CFA_advance_loc4"
+            }
             (mut rows).push(loc)
             (mut states).push(copy st)
             loc = wrap_add(loc, delta)
-            if x.apple { line(mut o, "{name}: {delta} to 0x{loc:x}") } else { line(mut o, "{name}: {delta}") }
+            if x.apple {
+                line(mut o, "{name}: {delta} to 0x{loc:x}")
+            } else {
+                line(mut o, "{name}: {delta}")
+            }
         } else if op == 1 {
             (mut rows).push(loc)
             (mut states).push(copy st)
             loc = insn.unsigned
             line(mut o, "DW_CFA_set_loc: 0x{loc:x}")
         } else if op == 128 || op == 5 || op == 17 {
-            let off = if op == 17 { wrap_imul(insn.signed, cie.data_align) } else { frame_factored(insn.unsigned, cie.data_align) }
-            let name = if op == 128 { "DW_CFA_offset" } else if op == 5 { "DW_CFA_offset_extended" } else { "DW_CFA_offset_extended_sf" }
+            let off = if op == 17 {
+                wrap_imul(insn.signed, cie.data_align)
+            } else {
+                frame_factored(insn.unsigned, cie.data_align)
+            }
+            let name = if op == 128 {
+                "DW_CFA_offset"
+            } else if op == 5 {
+                "DW_CFA_offset_extended"
+            } else {
+                "DW_CFA_offset_extended_sf"
+            }
             line(mut o, "{name}: {frame_reg(x.arch, insn.reg)} {frame_signed(off)}")
             frame_set(mut st, frame_rule(insn.reg, 3, off))
         } else if op == 20 || op == 21 {
-            let off = if op == 21 { wrap_imul(insn.signed, cie.data_align) } else { frame_factored(insn.unsigned, cie.data_align) }
+            let off = if op == 21 {
+                wrap_imul(insn.signed, cie.data_align)
+            } else {
+                frame_factored(insn.unsigned, cie.data_align)
+            }
             let name = if op == 20 { "DW_CFA_val_offset" } else { "DW_CFA_val_offset_sf" }
             line(mut o, "{name}: {frame_reg(x.arch, insn.reg)} {frame_signed(off)}")
             frame_set(mut st, frame_rule(insn.reg, 4, off))
@@ -185,7 +220,10 @@ fn frame_program(
             line(mut o, "{name}: {frame_reg(x.arch, insn.reg)}")
             frame_set(mut st, frame_rule(insn.reg, if op == 7 { 1 } else { 2 }, 0))
         } else if op == 9 {
-            line(mut o, "DW_CFA_register: {frame_reg(x.arch, insn.reg)} {frame_reg(x.arch, insn.reg2)}")
+            line(
+                mut o,
+                "DW_CFA_register: {frame_reg(x.arch, insn.reg)} {frame_reg(x.arch, insn.reg2)}",
+            )
             var rule = frame_rule(insn.reg, 5, 0)
             rule.other = insn.reg2
             frame_set(mut st, rule)
@@ -197,7 +235,11 @@ fn frame_program(
             let saved = (mut stack).pop() else { return dwarf_frame_invalid_state }
             st = saved
         } else if op == 12 || op == 18 {
-            let off = if op == 18 { wrap_imul(insn.signed, cie.data_align) } else { insn.unsigned as wrapping[i64] as i64 }
+            let off = if op == 18 {
+                wrap_imul(insn.signed, cie.data_align)
+            } else {
+                insn.unsigned as wrapping[i64] as i64
+            }
             let name = if op == 12 { "DW_CFA_def_cfa" } else { "DW_CFA_def_cfa_sf" }
             line(mut o, "{name}: {frame_reg(x.arch, insn.reg)} {frame_signed(off)}")
             st.cfa_kind = 1
@@ -209,7 +251,11 @@ fn frame_program(
             st.cfa_kind = 1
             st.cfa_reg = insn.reg
         } else if op == 14 || op == 19 {
-            let off = if op == 19 { wrap_imul(insn.signed, cie.data_align) } else { insn.unsigned as wrapping[i64] as i64 }
+            let off = if op == 19 {
+                wrap_imul(insn.signed, cie.data_align)
+            } else {
+                insn.unsigned as wrapping[i64] as i64
+            }
             let name = if op == 14 { "DW_CFA_def_cfa_offset" } else { "DW_CFA_def_cfa_offset_sf" }
             line(mut o, "{name}: {frame_signed(off)}")
             st.cfa_offset = off
@@ -228,7 +274,10 @@ fn frame_program(
             rule.block = copy insn.block
             frame_set(mut st, rule)
         } else {
-            line(mut o, "DW_CFA_GNU_args_size: {frame_signed(insn.unsigned as wrapping[i64] as i64)}")
+            line(
+                mut o,
+                "DW_CFA_GNU_args_size: {frame_signed(insn.unsigned as wrapping[i64] as i64)}",
+            )
         }
     }
     (mut rows).push(loc)
@@ -243,7 +292,12 @@ fn frame_section(
     eh: bool,
     x: FrameCtx,
 ) -> () ! DumpError {
-    let fs = readers.FrameSection { span: copy section.span, address: section.address, eh: eh, address_size: 8 }
+    let fs = readers.FrameSection {
+        span: copy section.span,
+        address: section.address,
+        eh: eh,
+        address_size: 8,
+    }
     var cache: List[readers.FrameCie] = []
     var c = readers.cursor(section.span.start, section.span.start + section.span.length, 1000000000)
     while c.pos < c.end {
@@ -270,7 +324,9 @@ fn frame_section(
             line(mut o, "  Code alignment factor: {cie.code_align}")
             line(mut o, "  Data alignment factor: {cie.data_align}")
             line(mut o, "  Return address column: {cie.return_register}")
-            if cie.has_personality { line(mut o, "  Personality Address: {hex16(cie.personality)}") }
+            if cie.has_personality {
+                line(mut o, "  Personality Address: {hex16(cie.personality)}")
+            }
             if cie.has_aug_data {
                 put(mut o, "  Augmentation data:    ")
                 var i: int = 0
@@ -284,8 +340,19 @@ fn frame_section(
             line(mut o, "")
             var rows: List[u64] = []
             var states: List[FrameState] = []
-            frame_program(mut o, n, data, cie.instructions, cie, frame_state_new(), frame_state_new(), 0, x,
-                mut rows, mut states)?
+            frame_program(
+                mut o,
+                n,
+                data,
+                cie.instructions,
+                cie,
+                frame_state_new(),
+                frame_state_new(),
+                0,
+                x,
+                mut rows,
+                mut states,
+            )?
             line(mut o, "")
             put(mut o, "  ")
             put_cfa(mut o, n, data, states[states.len - 1], x)
@@ -297,8 +364,15 @@ fn frame_section(
         while k < cache.len && cache[k].offset != fde.cie_offset { k += 1 }
         let cie = copy cache[k]
         let cie_at = (fde.cie_offset - section.span.start) as u64
-        let pointer = if fde.offset_size == 8 { hex16(fde.cie_pointer) } else { hex8(fde.cie_pointer) }
-        line(mut o, "{hex8(at)} {hex8(fde.length)} {pointer} FDE cie={hex8(cie_at)} pc={hex8(fde.begin)}...{hex8(wrap_add(fde.begin, fde.range))}")
+        let pointer = if fde.offset_size == 8 {
+            hex16(fde.cie_pointer)
+        } else {
+            hex8(fde.cie_pointer)
+        }
+        line(
+            mut o,
+            "{hex8(at)} {hex8(fde.length)} {pointer} FDE cie={hex8(cie_at)} pc={hex8(fde.begin)}...{hex8(wrap_add(fde.begin, fde.range))}",
+        )
         let fformat = if fde.offset_size == 8 { "DWARF64" } else { "DWARF32" }
         line(mut o, "  Format:       {fformat}")
         if fde.has_lsda { line(mut o, "  LSDA Address: {hex16(fde.lsda)}") }
@@ -306,13 +380,35 @@ fn frame_section(
         var quiet = out_new()
         var crows: List[u64] = []
         var cstates: List[FrameState] = []
-        frame_program(mut quiet, n, data, cie.instructions, cie, frame_state_new(), frame_state_new(), 0, x,
-            mut crows, mut cstates)?
+        frame_program(
+            mut quiet,
+            n,
+            data,
+            cie.instructions,
+            cie,
+            frame_state_new(),
+            frame_state_new(),
+            0,
+            x,
+            mut crows,
+            mut cstates,
+        )?
         let initial = copy cstates[cstates.len - 1]
         var rows: List[u64] = []
         var states: List[FrameState] = []
-        frame_program(mut o, n, data, fde.instructions, cie, initial, copy cstates[cstates.len - 1],
-            fde.begin, x, mut rows, mut states)?
+        frame_program(
+            mut o,
+            n,
+            data,
+            fde.instructions,
+            cie,
+            initial,
+            copy cstates[cstates.len - 1],
+            fde.begin,
+            x,
+            mut rows,
+            mut states,
+        )?
         line(mut o, "")
         var i: int = 0
         while i < rows.len {
@@ -325,10 +421,17 @@ fn frame_section(
 }
 
 /// Render .debug_frame then .eh_frame, each entry with its decoded rows.
-pub fn dump_frames(mut o: Out, n: Names, data: List[byte], s: readers.DebugSections) -> () ! DumpError {
+pub fn dump_frames(
+    mut o: Out,
+    n: Names,
+    data: List[byte],
+    s: readers.DebugSections,
+) -> () ! DumpError {
     let x = FrameCtx {
-        arch: arch_of(s), apple: s.format == readers.object_macho,
-        unit: expr_section_unit(s), info: copy s.info.span,
+        arch: arch_of(s),
+        apple: s.format == readers.object_macho,
+        unit: expr_section_unit(s),
+        info: copy s.info.span,
     }
     line(mut o, ".debug_frame contents:")
     line(mut o, "")

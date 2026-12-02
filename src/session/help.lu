@@ -47,7 +47,9 @@ fn help_listing_line(e: HelpCmd) -> str {
     "{names} -- {e.summary}"
 }
 
-fn not_implemented(name: str) -> str { "\"{name}\" is a gdb command that sniff does not implement yet." }
+fn not_implemented(name: str) -> str {
+    "\"{name}\" is a gdb command that sniff does not implement yet."
+}
 
 /// Whether a word is a gdb command (or alias) that sniff does not implement.
 fn gdb_only(word: str) -> bool {
@@ -74,7 +76,9 @@ fn help_classes_text(mut s: Session) {
 /// help CLASS: the class's commands and subcommands, one line each.
 fn help_class_text(mut s: Session, c: HelpClass) {
     emit_line(mut s, c.doc)
-    if c.name == "internals" { emit_line(mut s, "sniff's maintenance commands are its own, not gdb's.") }
+    if c.name == "internals" {
+        emit_line(mut s, "sniff's maintenance commands are its own, not gdb's.")
+    }
     emit_line(mut s, "")
     emit_line(mut s, "List of commands:")
     emit_line(mut s, "")
@@ -109,9 +113,14 @@ fn help_command_text(mut s: Session, e: HelpCmd) {
         emit_line(mut s, "List of {e.name} subcommands:")
         emit_line(mut s, "")
         let prefix = "{e.name} "
-        for sub in help_table() { if sub.name.starts_with(prefix) { emit_line(mut s, help_listing_line(sub)) } }
+        for sub in help_table() {
+            if sub.name.starts_with(prefix) { emit_line(mut s, help_listing_line(sub)) }
+        }
         emit_line(mut s, "")
-        emit_line(mut s, "Type \"help {e.name}\" followed by {e.name} subcommand name for full documentation.")
+        emit_line(
+            mut s,
+            "Type \"help {e.name}\" followed by {e.name} subcommand name for full documentation.",
+        )
     }
 }
 
@@ -130,11 +139,17 @@ fn cmd_help(mut s: Session, rest: str) -> str {
     if words.len > 1 && name == "info" {
         let sub = help_info_name(words[1])
         if sub.len() > 0 { help_command_text(mut s, help_entry(sub)); return "" }
-        if gdb_only_info_sub(words[1]) { emit_line(mut s, not_implemented("info {words[1]}")); return "" }
+        if gdb_only_info_sub(words[1]) {
+            emit_line(mut s, not_implemented("info {words[1]}"))
+            return ""
+        }
         return "Undefined info command: \"{words[1]}\".  Try \"help info\"."
     }
     if words.len > 1 && name == "maintenance" {
-        if words[1] == "frames" { help_command_text(mut s, help_entry("maintenance frames")); return "" }
+        if words[1] == "frames" {
+            help_command_text(mut s, help_entry("maintenance frames"))
+            return ""
+        }
         return "Undefined maintenance command: \"{words[1]}\".  Try \"help maintenance\"."
     }
     help_command_text(mut s, help_entry(name))

@@ -17,8 +17,10 @@ pub error FrameError = {
 
 /// The most header fields one message may carry.
 pub const max_headers: int = 32
+
 /// The most bytes one header line may hold, its \r\n not counted.
 pub const max_header_line: int = 4096
+
 /// The most bytes one content part may hold: 64 MiB.
 pub const max_body: int = 67108864
 
@@ -38,7 +40,15 @@ pub struct Reader {
 /// A reader at the start of a stream.
 pub fn reader() -> Reader {
     let empty: List[List[byte]] = []
-    Reader { line: no_bytes(), fields: 0, want: -1, in_body: false, body: no_bytes(), bodies: empty, dead: false }
+    Reader {
+        line: no_bytes(),
+        fields: 0,
+        want: -1,
+        in_body: false,
+        body: no_bytes(),
+        bodies: empty,
+        dead: false,
+    }
 }
 
 fn no_bytes() -> List[byte] {
@@ -139,7 +149,10 @@ pub fn feed(mut r: Reader, b: List[byte], at: int, end: int) -> int ! FrameError
         i += 1
         if c == 10 {
             // a line ends only at \r\n: a bare \n is a broken header
-            if r.line.len == 0 || r.line[r.line.len - 1] as int != 13 { r.dead = true; return bad_header }
+            if r.line.len == 0 || r.line[r.line.len - 1] as int != 13 {
+                r.dead = true
+                return bad_header
+            }
             var trimmed: List[byte] = []
             var k: int = 0
             while k < r.line.len - 1 { (mut trimmed).push(r.line[k]); k += 1 }
@@ -155,7 +168,10 @@ pub fn feed(mut r: Reader, b: List[byte], at: int, end: int) -> int ! FrameError
             }
             continue
         }
-        if c == 13 && r.line.len > 0 && r.line[r.line.len - 1] as int == 13 { r.dead = true; return bad_header }
+        if c == 13 && r.line.len > 0 && r.line[r.line.len - 1] as int == 13 {
+            r.dead = true
+            return bad_header
+        }
         (mut r.line).push(c as byte)
         // the \r that ends a line is not counted against the line's cap
         let held = if c == 13 { r.line.len - 1 } else { r.line.len }

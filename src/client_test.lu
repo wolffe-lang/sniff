@@ -1,4 +1,5 @@
 //! member: false
+
 // The client over the transport, against a stand-in stub on loopback (sniff's own code): every reply is
 // written before the client speaks, and what the client sent is read back after. The descriptions here
 // are written from the GDB manual's Target Description Format and i386 Features nodes.
@@ -27,13 +28,35 @@ fn reg(n: str, bits: int, extra: str) -> str {
 
 fn core_text(skip: str) -> str {
     var out = "<feature name=\"org.gnu.gdb.i386.core\">"
-    for n in ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "rip"] {
+    for n in [
+        "rax",
+        "rbx",
+        "rcx",
+        "rdx",
+        "rsi",
+        "rdi",
+        "rbp",
+        "rsp",
+        "r8",
+        "r9",
+        "r10",
+        "r11",
+        "r12",
+        "r13",
+        "r14",
+        "r15",
+        "rip",
+    ] {
         if n != skip { out = out + reg(n, 64, "") }
     }
     out = out + reg("eflags", 32, "")
     for s in ["cs", "ss", "ds", "es", "fs", "gs"] { out = out + reg(s, 32, "") }
-    for k in ["st0", "st1", "st2", "st3", "st4", "st5", "st6", "st7"] { out = out + reg(k, 80, " type=\"i387_ext\"") }
-    for c in ["fctrl", "fstat", "ftag", "fiseg", "fioff", "foseg", "fooff", "fop"] { out = out + reg(c, 32, "") }
+    for k in ["st0", "st1", "st2", "st3", "st4", "st5", "st6", "st7"] {
+        out = out + reg(k, 80, " type=\"i387_ext\"")
+    }
+    for c in ["fctrl", "fstat", "ftag", "fiseg", "fioff", "foseg", "fooff", "fop"] {
+        out = out + reg(c, 32, "")
+    }
     out = out + "</feature><feature name=\"org.gnu.gdb.i386.sse\">"
     var i: int = 0
     while i < 16 { out = out + reg("xmm{i}", 128, ""); i += 1 }
@@ -48,7 +71,11 @@ fn le(v: u64) -> List[byte] {
     var out: List[byte] = []
     var x = v
     var i: int = 0
-    while i < 8 { (mut out).push((x & 255) as int as byte); x = x >> 8; i += 1 }
+    while i < 8 {
+        (mut out).push((x & 255) as int as byte)
+        x = x >> 8
+        i += 1
+    }
     out
 }
 
@@ -58,10 +85,14 @@ fn g_reply() -> str {
     var i: int = 0
     while i < 536 { (mut b).push(0 as byte); i += 1 }
     let hi: u64 = 4294967295
-    let rsp = le((hi - 32767) << 32 | 210070768)
+    let rsp = le(hi - 32767 << 32 | 210070768)
     let rip = le(hi << 32 | 2148628019)
     i = 0
-    while i < 8 { b[56 + i] = rsp[i]; b[128 + i] = rip[i]; i += 1 }
+    while i < 8 {
+        b[56 + i] = rsp[i]
+        b[128 + i] = rip[i]
+        i += 1
+    }
     remote.hex_encode(b)
 }
 
@@ -82,19 +113,46 @@ fn start_replies(features: str, core: str) -> str {
     var half: List[byte] = []
     var rest: List[byte] = []
     var i: int = 0
-    while i < c.len { if i < c.len / 2 { (mut half).push(c[i]) } else { (mut rest).push(c[i]) }; i += 1 }
+    while i < c.len {
+        if i < c.len / 2 { (mut half).push(c[i]) } else { (mut rest).push(c[i]) }
+        i += 1
+    }
     let a = str_from_utf8(half) else { "" }
     let z = str_from_utf8(rest) else { "" }
-    rep(features) + rep("vCont;c;C;s;S") + rep("T05core:01;") + rep("l" + main_text()) + rep("m" + a) + rep("l" + z) +
-        rep("m01") + rep("l") + rep("QC01") + rep(g_reply())
+    rep(features) +
+        rep("vCont;c;C;s;S") +
+        rep("T05core:01;") +
+        rep("l" + main_text()) +
+        rep("m" + a) +
+        rep("l" + z) +
+        rep("m01") +
+        rep("l") +
+        rep("QC01") +
+        rep(g_reply())
 }
 
 fn start_sent(core: str) -> str {
     let half = core.bytes().len / 2
-    sent("qSupported:" + remote.sniff_features) + "+" + sent("vCont?") + "+" + sent("?") + "+" +
-        sent("qXfer:features:read:target.xml:0,1000") + "+" + sent("qXfer:features:read:core.xml:0,1000") + "+" +
-        sent("qXfer:features:read:core.xml:" + remote.hex_u64(half as u64) + ",1000") + "+" +
-        sent("qfThreadInfo") + "+" + sent("qsThreadInfo") + "+" + sent("qC") + "+" + sent("g") + "+"
+    sent("qSupported:" + remote.sniff_features) +
+        "+" +
+        sent("vCont?") +
+        "+" +
+        sent("?") +
+        "+" +
+        sent("qXfer:features:read:target.xml:0,1000") +
+        "+" +
+        sent("qXfer:features:read:core.xml:0,1000") +
+        "+" +
+        sent("qXfer:features:read:core.xml:" + remote.hex_u64(half as u64) + ",1000") +
+        "+" +
+        sent("qfThreadInfo") +
+        "+" +
+        sent("qsThreadInfo") +
+        "+" +
+        sent("qC") +
+        "+" +
+        sent("g") +
+        "+"
 }
 
 struct Rig {
@@ -134,7 +192,22 @@ fn text(d: List[byte]) -> str {
     str_from_utf8(d) else { "<binary>" }
 }
 
-fn bench(script: str) -> (remote.Link, net.Socket, net.Listener) ! {refused, timeout, closed, io, invalid, packet_too_long, reply_too_long, unescaped_byte, bad_hex, bad_escape, bad_run_length, notification_refused, resend_limit, reply_timeout} {
+fn bench(script: str) -> (remote.Link, net.Socket, net.Listener) ! {
+    refused,
+    timeout,
+    closed,
+    io,
+    invalid,
+    packet_too_long,
+    reply_too_long,
+    unescaped_byte,
+    bad_hex,
+    bad_escape,
+    bad_run_length,
+    notification_refused,
+    resend_limit,
+    reply_timeout,
+} {
     var srv = net.listen(net.loopback(0))?
     let port = net.port(srv)?
     var link = remote.open(net.loopback(port))?
@@ -145,7 +218,10 @@ fn bench(script: str) -> (remote.Link, net.Socket, net.Listener) ! {refused, tim
 }
 
 fn rig(extra: str) -> Rig ! remote.ClientError {
-    let (link, stub, srv) = bench(start_replies("PacketSize=4000;qXfer:features:read+;vContSupported+", core_text("")) + extra)?
+    let (link, stub, srv) = bench(
+        start_replies("PacketSize=4000;qXfer:features:read+;vContSupported+", core_text("")) +
+            extra,
+    )?
     let t = remote.start(take link)?
     Rig { t: t, stub: stub, srv: srv }
 }
@@ -160,7 +236,12 @@ fn start_row() {
     var r = rig("") else |e| { print("FAIL remote-client-start {e}"); return }
     assert(heard(mut r.stub) == start_sent(core_text("")))
     assert(r.t.packet_size == 16384 && r.t.link.cap == 16384 && r.t.vcont == "vCont;c;C;s;S")
-    assert(r.t.stop.kind == remote.stop_signal && r.t.stop.code == 5 && r.t.stop.core == 1 && r.t.stop.thread == "")
+    assert(
+        r.t.stop.kind == remote.stop_signal &&
+            r.t.stop.code == 5 &&
+            r.t.stop.core == 1 &&
+            r.t.stop.thread == "",
+    )
     assert(r.t.desc.architecture == "i386:x86-64" && r.t.desc.regs.len == 57)
     assert(r.t.annexes.len == 2 && r.t.annexes[1] == "core.xml")
     assert(r.t.threads.len == 1 && r.t.threads[0] == "01" && r.t.current == "01")
@@ -177,13 +258,29 @@ fn start_row() {
 }
 
 fn no_ack_row() {
-    let script = rep("PacketSize=4000;QStartNoAckMode+;qXfer:features:read+") + rep("OK") + rep_noack("") + rep_noack("S05") +
-        rep_noack("l" + main_text()) + rep_noack("l" + core_text("")) + rep_noack("l") + rep_noack("QC01") + rep_noack(g_reply())
+    let script = rep("PacketSize=4000;QStartNoAckMode+;qXfer:features:read+") +
+        rep("OK") +
+        rep_noack("") +
+        rep_noack("S05") +
+        rep_noack("l" + main_text()) +
+        rep_noack("l" + core_text("")) +
+        rep_noack("l") +
+        rep_noack("QC01") +
+        rep_noack(g_reply())
     let (link, stub, srv) = bench(script) else { return }
     var s = stub
     let t = remote.start(take link) else |e| { print("FAIL remote-client-noack {e}"); return }
-    let want = sent("qSupported:" + remote.sniff_features) + "+" + sent("QStartNoAckMode") + "+" + sent("vCont?") + sent("?") +
-        sent("qXfer:features:read:target.xml:0,1000") + sent("qXfer:features:read:core.xml:0,1000") + sent("qfThreadInfo") + sent("qC") + sent("g")
+    let want = sent("qSupported:" + remote.sniff_features) +
+        "+" +
+        sent("QStartNoAckMode") +
+        "+" +
+        sent("vCont?") +
+        sent("?") +
+        sent("qXfer:features:read:target.xml:0,1000") +
+        sent("qXfer:features:read:core.xml:0,1000") +
+        sent("qfThreadInfo") +
+        sent("qC") +
+        sent("g")
     assert(heard(mut s) == want)
     assert(t.vcont == "" && t.stop.code == 5 && t.threads.len == 0 && t.current == "01")
     remote.disconnect(take t) else { return }
@@ -198,7 +295,13 @@ fn refusals_row() {
     assert("{r1}" == "no_description")
     net.close(take s1) else { return }
     net.close_listener(take v1) else { return }
-    let (l2, s2, v2) = bench(rep("PacketSize=4000;qXfer:features:read+") + rep("") + rep("T05core:01;") + rep("l" + main_text()) + rep("l" + core_text("rip"))) else { return }
+    let (l2, s2, v2) = bench(
+        rep("PacketSize=4000;qXfer:features:read+") +
+            rep("") +
+            rep("T05core:01;") +
+            rep("l" + main_text()) +
+            rep("l" + core_text("rip")),
+    ) else { return }
     let r2 = remote.start(take l2)
     assert("{r2}" == "core_incomplete")
     net.close(take s2) else { return }
@@ -208,9 +311,22 @@ fn refusals_row() {
 
 fn stops_row() {
     let a = remote.parse_stop("T05thread:p01.01;".bytes()) else { return }
-    assert(a.kind == remote.stop_signal && a.code == 5 && a.thread == "p01.01" && a.core == -1 && a.reason == "")
+    assert(
+        a.kind == remote.stop_signal &&
+            a.code == 5 &&
+            a.thread == "p01.01" &&
+            a.core == -1 &&
+            a.reason == "",
+    )
     let b = remote.parse_stop("T02thread:01;core:0;06:e0ff;foo:bar;".bytes()) else { return }
-    assert(b.code == 2 && b.thread == "01" && b.core == 0 && b.regnums.len == 1 && b.regnums[0] == 6 && b.values[0] == "e0ff")
+    assert(
+        b.code == 2 &&
+            b.thread == "01" &&
+            b.core == 0 &&
+            b.regnums.len == 1 &&
+            b.regnums[0] == 6 &&
+            b.values[0] == "e0ff",
+    )
     let w = remote.parse_stop("T05watch:ffffffff806524c0;thread:01;".bytes()) else { return }
     assert(w.reason == "watch" && remote.hex_u64(w.addr) == "ffffffff806524c0")
     let sw = remote.parse_stop("T05swbreak:;".bytes()) else { return }
@@ -229,7 +345,16 @@ fn stops_row() {
 }
 
 fn memory_row() {
-    var r = rig(rep("0001020304050607") + rep("08090a0b0c0d0e0f") + rep("1011") + rep("E14") + rep("48") + rep("OK") + rep("cc") + rep("OK")) else |e| { print("FAIL remote-client-memory {e}"); return }
+    var r = rig(
+        rep("0001020304050607") +
+            rep("08090a0b0c0d0e0f") +
+            rep("1011") +
+            rep("E14") +
+            rep("48") +
+            rep("OK") +
+            rep("cc") +
+            rep("OK"),
+    ) else |e| { print("FAIL remote-client-memory {e}"); return }
     let before = heard(mut r.stub)
     r.t.link.cap = 16
     let m = remote.read_mem(r.t, 4096, 18) else { return }
@@ -242,14 +367,34 @@ fn memory_row() {
     remote.write_mem(mut r.t, 8192, [1 as byte, 255 as byte]) else { return }
     let after = heard(mut r.stub)
     assert(before == start_sent(core_text("")))
-    assert(after == sent("m1000,8") + "+" + sent("m1008,8") + "+" + sent("m1010,2") + "+" + sent("m0,4") + "+" + sent("m1004,1") + "+" +
-        sent("Z0,1004,1") + "+" + sent("m1004,1") + "+" + sent("M2000,2:01ff") + "+")
+    assert(
+        after ==
+            sent("m1000,8") +
+                "+" +
+                sent("m1008,8") +
+                "+" +
+                sent("m1010,2") +
+                "+" +
+                sent("m0,4") +
+                "+" +
+                sent("m1004,1") +
+                "+" +
+                sent("Z0,1004,1") +
+                "+" +
+                sent("m1004,1") +
+                "+" +
+                sent("M2000,2:01ff") +
+                "+",
+    )
     done(take r)
     print("PASS remote-client-memory")
 }
 
 fn points_row() {
-    var r = rig(rep("48") + rep("E22") + rep("") + rep("OK") + rep("OK")) else |e| { print("FAIL remote-client-points {e}"); return }
+    var r = rig(rep("48") + rep("E22") + rep("") + rep("OK") + rep("OK")) else |e| {
+        print("FAIL remote-client-points {e}")
+        return
+    }
     let skip = heard(mut r.stub)
     let refused = remote.insert_break(mut r.t, 4096)
     assert("{refused}" == "insert_refused" && r.t.bp_addrs.len == 0)
@@ -257,7 +402,19 @@ fn points_row() {
     assert("{hw}" == "unsupported")
     remote.insert_point(mut r.t, 2, 8192, 8) else { return }
     remote.remove_point(mut r.t, 2, 8192, 8) else { return }
-    assert(heard(mut r.stub) == sent("m1000,1") + "+" + sent("Z0,1000,1") + "+" + sent("Z1,1000,1") + "+" + sent("Z2,2000,8") + "+" + sent("z2,2000,8") + "+")
+    assert(
+        heard(mut r.stub) ==
+            sent("m1000,1") +
+                "+" +
+                sent("Z0,1000,1") +
+                "+" +
+                sent("Z1,1000,1") +
+                "+" +
+                sent("Z2,2000,8") +
+                "+" +
+                sent("z2,2000,8") +
+                "+",
+    )
     assert(skip != "")
     done(take r)
     print("PASS remote-client-points")
@@ -266,13 +423,29 @@ fn points_row() {
 fn unread_break_row() {
     // at reset, before paging, the covered byte cannot be read (E14) and QEMU under TCG still takes the Z0:
     // the breakpoint is in, with no byte of its own for later reads to show in its place
-    var r = rig(rep("E14") + rep("OK") + rep("cc") + rep("OK")) else |e| { print("FAIL remote-client-unread-break {e}"); return }
+    var r = rig(rep("E14") + rep("OK") + rep("cc") + rep("OK")) else |e| {
+        print("FAIL remote-client-unread-break {e}")
+        return
+    }
     let skip = heard(mut r.stub)
-    remote.insert_break(mut r.t, 4096) else |e| { print("FAIL remote-client-unread-break {e}"); return }
+    remote.insert_break(mut r.t, 4096) else |e| {
+        print("FAIL remote-client-unread-break {e}")
+        return
+    }
     let m = remote.read_mem(r.t, 4096, 1) else { return }
     assert(m.len == 1 && m[0] as int == 204)
     remote.remove_break(mut r.t, 4096) else { return }
-    assert(heard(mut r.stub) == sent("m1000,1") + "+" + sent("Z0,1000,1") + "+" + sent("m1000,1") + "+" + sent("z0,1000,1") + "+")
+    assert(
+        heard(mut r.stub) ==
+            sent("m1000,1") +
+                "+" +
+                sent("Z0,1000,1") +
+                "+" +
+                sent("m1000,1") +
+                "+" +
+                sent("z0,1000,1") +
+                "+",
+    )
     assert(skip != "")
     done(take r)
     print("PASS remote-client-unread-break")
@@ -280,7 +453,14 @@ fn unread_break_row() {
 
 fn resume_row() {
     let hi = remote.hex_encode("Hi\n".bytes())
-    var r = rig("+" + rep_noack("O" + hi) + rep_noack("T05thread:01;") + "+" + rep_noack("T05thread:01;") + "+") else |e| { print("FAIL remote-client-resume {e}"); return }
+    var r = rig(
+        "+" +
+            rep_noack("O" + hi) +
+            rep_noack("T05thread:01;") +
+            "+" +
+            rep_noack("T05thread:01;") +
+            "+",
+    ) else |e| { print("FAIL remote-client-resume {e}"); return }
     let skip = heard(mut r.stub)
     remote.resume(mut r.t, false) else { return }
     remote.wait_stop(mut r.t, 0) else { return }
@@ -320,9 +500,15 @@ fn ends_row() {
 }
 
 fn peek_row() {
-    var r = rig(rep(g_reply()) + rep("0102")) else |e| { print("FAIL remote-client-peek {e}"); return }
+    var r = rig(rep(g_reply()) + rep("0102")) else |e| {
+        print("FAIL remote-client-peek {e}")
+        return
+    }
     let skip = heard(mut r.stub)
-    let (regs, unread) = remote.peek_regs(r.t) else |e| { print("FAIL remote-client-peek {e}"); return }
+    let (regs, unread) = remote.peek_regs(r.t) else |e| {
+        print("FAIL remote-client-peek {e}")
+        return
+    }
     let rip = remote.reg_in(r.t, regs, unread, "rip") else { return }
     assert(remote.hex_u64(rip) == "ffffffff80117633" && regs.len == 536)
     let m = remote.read_mem(r.t, 64, 2) else { return }
@@ -337,12 +523,18 @@ fn interrupt_regs_row() {
     // the interrupt's stop (T02): the registers read after it are the stop's, by a `g` sent then, as after any stop;
     // never those the client kept from before the continue (the connect's). The session's refresh reads them so
     // (remote_refresh, peek_regs), and the frame it prints at the stop is theirs.
-    var r = rig("+" + rep_noack("T02thread:01;") + "+" + rep(g_reply_rip(2147485574))) else |e| { print("FAIL remote-client-interrupt-regs {e}"); return }
+    var r = rig("+" + rep_noack("T02thread:01;") + "+" + rep(g_reply_rip(2147485574))) else |e| {
+        print("FAIL remote-client-interrupt-regs {e}")
+        return
+    }
     let skip = heard(mut r.stub)
     remote.resume(mut r.t, false) else { return }
     remote.wait_stop(mut r.t, 500) else { return }
     assert(r.t.stop.kind == remote.stop_signal && r.t.stop.code == 2 && r.t.current == "01")
-    let (regs, unread) = remote.peek_regs(r.t) else |e| { print("FAIL remote-client-interrupt-regs {e}"); return }
+    let (regs, unread) = remote.peek_regs(r.t) else |e| {
+        print("FAIL remote-client-interrupt-regs {e}")
+        return
+    }
     let rip = remote.reg_in(r.t, regs, unread, "rip") else { return }
     assert(remote.hex_u64(rip) == "ffffffff80000786")
     assert(heard(mut r.stub) == sent("vCont;c") + "+" + sent("g") + "+")
@@ -355,11 +547,16 @@ fn extra_row() {
     let cpu = remote.hex_encode("CPU#0 [running]".bytes())
     var r = rig(rep(cpu) + rep("")) else |e| { print("FAIL remote-client-extra {e}"); return }
     let skip = heard(mut r.stub)
-    let x = remote.thread_extra(r.t, "01") else |e| { print("FAIL remote-client-extra {e}"); return }
+    let x = remote.thread_extra(r.t, "01") else |e| {
+        print("FAIL remote-client-extra {e}")
+        return
+    }
     assert(x == "CPU#0 [running]")
     let none = remote.thread_extra(r.t, "02") else { return }
     assert(none == "")
-    assert(heard(mut r.stub) == sent("qThreadExtraInfo,01") + "+" + sent("qThreadExtraInfo,02") + "+")
+    assert(
+        heard(mut r.stub) == sent("qThreadExtraInfo,01") + "+" + sent("qThreadExtraInfo,02") + "+",
+    )
     assert(skip != "")
     done(take r)
     print("PASS remote-client-extra")

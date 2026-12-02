@@ -1,11 +1,20 @@
 //! member: false
+
 // The line-row sort (session.sort_lines): a natural merge of the ascending runs the line
 // tables emit. The answer is the one list sorted by (addr, ord), checked here against an
 // insertion sort, for runs laid end to end and for runs whose ranges interleave.
 use session
 
 fn row(addr: u64, ord: int) -> session.LineEnt {
-    session.LineEnt { addr: addr, file: 0, line: ord, stmt: true, prologue_end: false, end_seq: false, ord: ord }
+    session.LineEnt {
+        addr: addr,
+        file: 0,
+        line: ord,
+        stmt: true,
+        prologue_end: false,
+        end_seq: false,
+        ord: ord,
+    }
 }
 
 fn before(a: session.LineEnt, b: session.LineEnt) -> bool {

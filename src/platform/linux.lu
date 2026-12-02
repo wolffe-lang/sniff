@@ -11,38 +11,55 @@ import c "stdlib.h"
 
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn fork() -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn execv(path: *u8, argv: *u64) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn execve(path: *u8, argv: *u64, envp: *u64) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn dup2(from: i32, to: i32) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn ptrace(request: i32, ...) -> i64
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn waitpid(pid: i32, status: *i32, options: i32) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn personality(persona: u64) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn _exit(code: i32) -> never
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn __errno_location() -> *i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn open(path: *u8, flags: i32, ...) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn pread(fd: i32, buf: *u8, n: u64, off: i64) -> i64
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn close(fd: i32) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn kill(pid: i32, sig: i32) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn setenv(name: *u8, value: *u8, overwrite: i32) -> i32
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn getenv(name: *u8) -> *u8
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn getcwd(buf: *u8, size: u64) -> *u8
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn syscall(number: i64, ...) -> i64
+
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 extern "c" fn strerror(errnum: i32) -> *u8
 
@@ -92,7 +109,13 @@ pub fn target_spawn(path: str, args: List[str], env_lines: str, env_columns: str
 /// keeps sniff's own) made the given descriptors before it runs: `sniff --dap` gives a program /dev/null and two pipes,
 /// so that nothing it writes reaches the protocol stream.
 #[cfg(target = "x86_64-unknown-linux-gnu")]
-pub fn target_spawn_io(path: str, args: List[str], env_lines: str, env_columns: str, io: List[int]) -> Target {
+pub fn target_spawn_io(
+    path: str,
+    args: List[str],
+    env_lines: str,
+    env_columns: str,
+    io: List[int],
+) -> Target {
     let none: List[str] = []
     spawn_traced(path, args, env_lines, env_columns, io, none, false)
 }
@@ -106,7 +129,15 @@ pub fn target_spawn_env(path: str, args: List[str], io: List[int], env: List[str
 
 /// The traced start both share: with exact, the child is exec'd with env as its whole environment.
 #[cfg(target = "x86_64-unknown-linux-gnu")]
-fn spawn_traced(path: str, args: List[str], env_lines: str, env_columns: str, io: List[int], env: List[str], exact: bool) -> Target {
+fn spawn_traced(
+    path: str,
+    args: List[str],
+    env_lines: str,
+    env_columns: str,
+    io: List[int],
+    env: List[str],
+    exact: bool,
+) -> Target {
     let tgt = target_none()
     unsafe {
         // # Safety: pointers are calloc'd buffers sized for the call, and pid is the traced child.
@@ -155,15 +186,26 @@ fn spawn_traced(path: str, args: List[str], env_lines: str, env_columns: str, io
         let w = waitpid(pid, tstatus, 1073741824)
         if w != pid { return tgt }
         let st = tstatus[0] as int
-        if (st & 255) != 127 {
+        if st & 255 != 127 {
             return tgt
         }
         let fd = open(cstr("/proc/{pid}/mem"), 0)
         // PTRACE_SETOPTIONS: EXITKILL (the child never outlives sniff), TRACEFORK and
         // TRACEVFORK (so a forked child can be detached with its breakpoints removed), and
         // TRACECLONE (every new thread traced from its start and reported by a clone event).
-        let _ = ptrace(req_setoptions as i32, pid, 0 as u64, (opt_exitkill + opt_tracefork + opt_tracevfork + opt_traceclone) as u64)
-        Target { pid: pid as int, memfd: fd as int, status: tgt.status, regs: tgt.regs, word: tgt.word }
+        let _ = ptrace(
+            req_setoptions as i32,
+            pid,
+            0 as u64,
+            (opt_exitkill + opt_tracefork + opt_tracevfork + opt_traceclone) as u64,
+        )
+        Target {
+            pid: pid as int,
+            memfd: fd as int,
+            status: tgt.status,
+            regs: tgt.regs,
+            word: tgt.word,
+        }
     }
 }
 
@@ -210,7 +252,13 @@ pub fn target_attach(pid: int) -> Target {
         e[0] = 0
         if ptrace(req_attach as i32, pid as i32, 0 as u64, 0 as u64) < 0 {
             let err = e[0] as int
-            return Target { pid: 0, memfd: 0 - (1000 + err), status: tgt.status, regs: tgt.regs, word: tgt.word }
+            return Target {
+                pid: 0,
+                memfd: 0 - (1000 + err),
+                status: tgt.status,
+                regs: tgt.regs,
+                word: tgt.word,
+            }
         }
         let opts = (opt_tracefork + opt_tracevfork + opt_traceclone) as u64
         let _ = waitpid(pid as i32, tstatus, wait_all as i32)
@@ -333,7 +381,7 @@ pub fn target_kill(t: Target) -> int {
             let w = waitpid(0 - 1, status, wait_all as i32)
             if w <= 0 { return last }
             let st = status[0] as int
-            if (st & 255) == 127 {
+            if st & 255 == 127 {
                 // a thread caught in a stop: SIGKILL acts at once, its death follows
                 let _ = ptrace(req_cont as i32, w, 0 as u64, 9 as u64)
             } else if w == t.pid as i32 {
@@ -393,7 +441,9 @@ pub fn target_thread_pointer(t: Target) -> u64 {
 
 /// A thread's thread pointer, the thread named by its id.
 #[cfg(target = "x86_64-unknown-linux-gnu")]
-pub fn target_thread_pointer_of(t: Target, tid: int) -> u64 { target_thread_pointer(target_thread(t, tid)) }
+pub fn target_thread_pointer_of(t: Target, tid: int) -> u64 {
+    target_thread_pointer(target_thread(t, tid))
+}
 
 /// A thread's id as the kernel numbers it: its LWP.
 #[cfg(target = "x86_64-unknown-linux-gnu")]
@@ -471,7 +521,7 @@ fn peek_word(t: Target, addr: u64) -> Bytes {
         let u = ww as u64
         var i = 0
         while i < 8 {
-            (mut out).push(((u >> (8 * i as u64)) & 255) as int as byte)
+            (mut out).push((u >> 8 * i as u64 & 255) as int as byte)
             i += 1
         }
         Bytes { ok: true, data: out }
@@ -505,7 +555,7 @@ pub fn target_write(t: Target, addr: u64, data: List[byte]) -> bool {
             while j < 8 {
                 var b = cur.data[j] as int
                 if j >= skip && j - skip < chunk { b = data[off + j - skip] as int }
-                w = w | ((b as u64) << (8 * j as u64))
+                w = w | b as u64 << 8 * j as u64
                 j += 1
             }
             let r = ptrace(req_pokedata as i32, t.pid as i32, start, w)
@@ -515,7 +565,6 @@ pub fn target_write(t: Target, addr: u64, data: List[byte]) -> bool {
         true
     }
 }
-
 
 /// The next event of any traced thread or child if one is waiting: waitpid(-1, __WALL | WNOHANG), so a loop that
 /// also watches a socket never blocks here. tid is 0 when none is waiting and -1 when the wait failed.
@@ -641,12 +690,17 @@ pub fn target_debugreg(t: Target, n: int) -> Bytes {
         // # Safety: the pid is the traced child; errno is this thread's.
         let e = __errno_location()
         e[0] = 0
-        let v = ptrace(req_peekuser as i32, t.pid as i32, (user_debugreg_offset + n * user_debugreg_size) as u64, 0 as u64)
+        let v = ptrace(
+            req_peekuser as i32,
+            t.pid as i32,
+            (user_debugreg_offset + n * user_debugreg_size) as u64,
+            0 as u64,
+        )
         if v == -1 && e[0] != 0 { return Bytes { ok: false, data: [] } }
         var out: List[byte] = []
         let w = bits_u64(v as i64)
         var i = 0
-        while i < 8 { (mut out).push(((w >> (8 * i) as u64) & 255) as int as byte); i += 1 }
+        while i < 8 { (mut out).push((w >> (8 * i) as u64 & 255) as int as byte); i += 1 }
         Bytes { ok: true, data: out }
     }
 }
@@ -657,7 +711,12 @@ pub fn target_debugreg(t: Target, n: int) -> Bytes {
 pub fn target_set_debugreg(t: Target, n: int, v: u64) -> int {
     unsafe {
         // # Safety: the pid is the traced child.
-        ptrace(req_pokeuser as i32, t.pid as i32, (user_debugreg_offset + n * user_debugreg_size) as u64, v) as int
+        ptrace(
+            req_pokeuser as i32,
+            t.pid as i32,
+            (user_debugreg_offset + n * user_debugreg_size) as u64,
+            v,
+        ) as int
     }
 }
 
@@ -678,12 +737,28 @@ pub fn target_set_watches(t: Target, addrs: List[u64], lens: List[int], kinds: L
     var i = 0
     while i < addrs.len {
         var len_bits: u64 = 0
-        if lens[i] == 2 { len_bits = 1 } else if lens[i] == 4 { len_bits = 3 } else if lens[i] == 8 { len_bits = 2 }
-        else if lens[i] != 1 { return "a hardware watch covers 1, 2, 4 or 8 bytes" }
+        if lens[i] == 2 {
+            len_bits = 1
+        } else if lens[i] == 4 {
+            len_bits = 3
+        } else if lens[i] == 8 {
+            len_bits = 2
+        } else if lens[i] != 1 {
+            return "a hardware watch covers 1, 2, 4 or 8 bytes"
+        }
         if kinds[i] == watch_exec && lens[i] != 1 { return "a hardware breakpoint covers 1 byte" }
-        let rw: u64 = if kinds[i] == watch_exec { 0 } else if kinds[i] == watch_write { 1 } else { 3 }
+        let rw: u64 = if kinds[i] == watch_exec {
+            0
+        } else if kinds[i] == watch_write {
+            1
+        } else {
+            3
+        }
         if target_set_debugreg(t, i, addrs[i]) < 0 { return "cannot write DR{i}" }
-        dr7 = dr7 | ((1 as u64) << (2 * i) as u64) | (rw << (16 + 4 * i) as u64) | (len_bits << (18 + 4 * i) as u64)
+        dr7 = dr7 |
+            1 as u64 << (2 * i) as u64 |
+            rw << (16 + 4 * i) as u64 |
+            len_bits << (18 + 4 * i) as u64
         i += 1
     }
     if dr7 != 0 && target_set_debugreg(t, 7, dr7) < 0 { return "the kernel refused DR7" }
@@ -700,7 +775,7 @@ pub fn target_watch_hit(t: Target) -> int {
     let _ = target_set_debugreg(t, 6, 0)
     var i = 0
     while i < 4 {
-        if (b >> i) & 1 == 1 { return i }
+        if b >> i & 1 == 1 { return i }
         i += 1
     }
     0 - 1

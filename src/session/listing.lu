@@ -15,7 +15,11 @@ struct ListAt {
 }
 
 fn list_err(why: str) -> ListAt { ListAt { file: -1, line: 0, noline: false, err: why } }
-fn list_at(file: int, line: int) -> ListAt { ListAt { file: file, line: line, noline: false, err: "" } }
+
+fn list_at(file: int, line: int) -> ListAt {
+    ListAt { file: file, line: line, noline: false, err: "" }
+}
+
 fn list_noline() -> ListAt { ListAt { file: -1, line: 0, noline: true, err: "" } }
 
 /// The cache slot of file `file`'s lines, or -1 when it cannot be read at the path the line table names.
@@ -110,7 +114,9 @@ fn list_function(s: Session, name: str, in_files: List[int], file_text: str) -> 
         }
         i += 1
     }
-    if file_text.len() > 0 { return list_err("Function \"{name}\" not defined in \"{file_text}\".") }
+    if file_text.len() > 0 {
+        return list_err("Function \"{name}\" not defined in \"{file_text}\".")
+    }
     if known { return list_noline() }
     i = 0
     while i < s.prog.syms.len {
@@ -201,8 +207,11 @@ fn list_address(mut s: Session, spec: str) -> str {
     if r.addrs.len == 0 { return "" }
     var file_addr = r.addrs[0]
     var shown = r.addrs[0]
-    if r.abs { file_addr = to_file_address(s, shown) }
-    else if has_stack(s) { shown = file_addr + s.base }
+    if r.abs {
+        file_addr = to_file_address(s, shown)
+    } else if has_stack(s) {
+        shown = file_addr + s.base
+    }
     let sal = find_sal(s.prog, file_addr)
     if !sal.ok { return "" }
     let f = func_at(s.prog, file_addr)
@@ -235,7 +244,12 @@ fn cmd_list(mut s: Session, rest: str) -> str {
         if first.noline { return "" }
         if b.len() == 0 { return list_lines(mut s, first.file, first.line, first.line + 9) }
         if b.starts_with("+") && all_digits(str_from(b, 1)) {
-            return list_lines(mut s, first.file, first.line, first.line + parse_number(str_from(b, 1)))
+            return list_lines(
+                mut s,
+                first.file,
+                first.line,
+                first.line + parse_number(str_from(b, 1)),
+            )
         }
         // a bare line number after the comma is in the first one's file
         var last = list_resolve(s, b)

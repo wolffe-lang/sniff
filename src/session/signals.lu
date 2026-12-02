@@ -119,7 +119,10 @@ fn sig_spec_number(t: str) -> SigSpec {
     let v = parse_uint(t)
     if !v.ok { return SigSpec { index: 0 - 1, why: "" } }
     if v.addr < 1 || v.addr > 15 {
-        return SigSpec { index: 0 - 1, why: "Only signals 1-15 are valid as numeric signals.\nUse \"info signals\" for a list of symbolic signals." }
+        return SigSpec {
+            index: 0 - 1,
+            why: "Only signals 1-15 are valid as numeric signals.\nUse \"info signals\" for a list of symbolic signals.",
+        }
     }
     SigSpec { index: v.addr as int - 1, why: "" }
 }
@@ -161,12 +164,21 @@ fn cmd_handle(mut s: Session, rest: str) -> str {
             i = 0
             while i < names.len {
                 if chosen[i] {
-                    if k == "stop" { s.sig_stop[i] = true; s.sig_print[i] = true }
-                    else if k == "nostop" { s.sig_stop[i] = false }
-                    else if k == "print" { s.sig_print[i] = true }
-                    else if k == "noprint" { s.sig_print[i] = false; s.sig_stop[i] = false }
-                    else if k == "pass" || k == "noignore" { s.sig_pass[i] = true }
-                    else { s.sig_pass[i] = false }
+                    if k == "stop" {
+                        s.sig_stop[i] = true
+                        s.sig_print[i] = true
+                    } else if k == "nostop" {
+                        s.sig_stop[i] = false
+                    } else if k == "print" {
+                        s.sig_print[i] = true
+                    } else if k == "noprint" {
+                        s.sig_print[i] = false
+                        s.sig_stop[i] = false
+                    } else if k == "pass" || k == "noignore" {
+                        s.sig_pass[i] = true
+                    } else {
+                        s.sig_pass[i] = false
+                    }
                 }
                 i += 1
             }
@@ -250,8 +262,11 @@ fn cmd_signal(mut s: Session, rest: str) -> str {
         if host == 0 { return "Signal {sig_names()[w.index]} does not exist on this system." }
     }
     if s.tty {
-        if host == 0 { emit_line(mut s, "Continuing with no signal.") }
-        else { emit_line(mut s, "Continuing with signal {signal_name(host)}.") }
+        if host == 0 {
+            emit_line(mut s, "Continuing with no signal.")
+        } else {
+            emit_line(mut s, "Continuing with signal {signal_name(host)}.")
+        }
     }
     s.pending_signal = host
     s.signal_given = true

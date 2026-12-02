@@ -47,12 +47,20 @@ fn elf_u(data: List[byte], at: int, width: int, end: int) -> u64 ! DumpError {
 }
 
 fn elf_versions(data: List[byte], elf: readers.ElfFile) -> ElfVersions ! DumpError {
-    var v = ElfVersions { indexes: [], names: [], versym: readers.ByteSpan { start: 0, length: 0 }, has_versym: false }
+    var v = ElfVersions {
+        indexes: [],
+        names: [],
+        versym: readers.ByteSpan { start: 0, length: 0 },
+        has_versym: false,
+    }
     var i: int = 0
     while i < elf.sections.len {
         let kind = elf.sections[i].kind
         if kind == 1879048191 {
-            v.versym = readers.ByteSpan { start: elf.sections[i].offset as int, length: elf.sections[i].size as int }
+            v.versym = readers.ByteSpan {
+                start: elf.sections[i].offset as int,
+                length: elf.sections[i].size as int,
+            }
             v.has_versym = true
         }
         if kind == 1879048190 && elf.sections[i].link < elf.sections.len as u64 {
@@ -118,7 +126,10 @@ fn dump_elf_symbols(mut o: Out, data: List[byte]) -> () ! DumpError {
             let bind = elf_bind_name(sym.info >> 4)
             let vis = elf_vis_name(sym.other)
             let ndx = elf_ndx(sym.raw_section_index, sym.section_index)
-            put(mut o, "{sym.table_index:>6}: {value} {sym.size:>5} {type_name:<7} {bind:<6} {vis:<7} {ndx:>4} ")
+            put(
+                mut o,
+                "{sym.table_index:>6}: {value} {sym.size:>5} {type_name:<7} {bind:<6} {vis:<7} {ndx:>4} ",
+            )
             put_raw(mut o, data, sym.name)
             if kind == 11 && versions.has_versym {
                 let at = versions.versym.start + sym.table_index * 2
@@ -200,7 +211,7 @@ fn dump_macho_symbols(mut o: Out, data: List[byte]) -> () ! DumpError {
         }
         put_raw(mut o, data, sym.name)
         if t == 0 && external && mach.flags & 128 != 0 {
-            let ordinal = (sym.description >> 8) & 255
+            let ordinal = sym.description >> 8 & 255
             if ordinal >= 1 && ordinal <= mach.dylibs.len as u64 {
                 put(mut o, " (from ")
                 put_raw(mut o, data, dylib_short(data, mach.dylibs[ordinal as int - 1]))

@@ -1,4 +1,5 @@
 //! member: false
+
 // The session's Debug Adapter Protocol records: a frame, a variable and a stop as the protocol carries them, and the
 // bytes of memory as base64. Each follows what the pinned gdb sends in DAP mode (tests/evidence/dap/).
 use session
@@ -40,25 +41,69 @@ fn base64_row() {
 fn frame_row() {
     // a frame with source: its id is its level, its column 0, its pc in hex, its module the program
     let none: List[str] = []
-    let v = session.FrameView { level: 1, pc: 93824992235858, show_pc: true, name: "depth_sum", args: copy none, file: "main.c",
-                                path: "/w/fixtures/session/c/calls/main.c", line: 7, lib: "" }
+    let v = session.FrameView {
+        level: 1,
+        pc: 93824992235858,
+        show_pc: true,
+        name: "depth_sum",
+        args: copy none,
+        file: "main.c",
+        path: "/w/fixtures/session/c/calls/main.c",
+        line: 7,
+        lib: "",
+    }
     let f = session.dap_frame(v, "/w/prog")
-    assert(field_int(f, "id") == 1 && field_str(f, "name") == "depth_sum" && field_int(f, "line") == 7)
-    assert(field_int(f, "column") == 0 && field_str(f, "instructionPointerReference") == "0x555555555152")
+    assert(
+        field_int(f, "id") == 1 && field_str(f, "name") == "depth_sum" && field_int(f, "line") == 7,
+    )
+    assert(
+        field_int(f, "column") == 0 &&
+            field_str(f, "instructionPointerReference") == "0x555555555152",
+    )
     assert(field_str(f, "moduleId") == "/w/prog")
     let src = json.get(f, "source") else { assert(false); return }
-    assert(field_str(src, "name") == "main.c" && field_str(src, "path") == "/w/fixtures/session/c/calls/main.c")
+    assert(
+        field_str(src, "name") == "main.c" &&
+            field_str(src, "path") == "/w/fixtures/session/c/calls/main.c",
+    )
     // a frame with no source has line 0 and no source; one gdb cannot name is ??? (its frame text says ??)
-    let w = session.FrameView { level: 2, pc: 140737350114704, show_pc: true, name: "??", args: none, file: "", path: "",
-                                line: 0, lib: "/lib/x86_64-linux-gnu/libc.so.6" }
+    let w = session.FrameView {
+        level: 2,
+        pc: 140737350114704,
+        show_pc: true,
+        name: "??",
+        args: none,
+        file: "",
+        path: "",
+        line: 0,
+        lib: "/lib/x86_64-linux-gnu/libc.so.6",
+    }
     let g = session.dap_frame(w, "/lib/x86_64-linux-gnu/libc.so.6")
-    assert(field_str(g, "name") == "???" && field_int(g, "line") == 0 && field_str(g, "source") == "<absent>")
+    assert(
+        field_str(g, "name") == "???" &&
+            field_int(g, "line") == 0 &&
+            field_str(g, "source") == "<absent>",
+    )
     assert(field_str(g, "moduleId") == "/lib/x86_64-linux-gnu/libc.so.6")
     // a frame in no module (a remote target's pc outside the program's image, as at the reset vector) has no moduleId
     let no_args: List[str] = []
-    let r = session.FrameView { level: 0, pc: 65520, show_pc: true, name: "??", args: no_args, file: "", path: "", line: 0, lib: "" }
+    let r = session.FrameView {
+        level: 0,
+        pc: 65520,
+        show_pc: true,
+        name: "??",
+        args: no_args,
+        file: "",
+        path: "",
+        line: 0,
+        lib: "",
+    }
     let h = session.dap_frame(r, "")
-    assert(field_str(h, "moduleId") == "<absent>" && field_str(h, "name") == "???" && field_int(h, "line") == 0)
+    assert(
+        field_str(h, "moduleId") == "<absent>" &&
+            field_str(h, "name") == "???" &&
+            field_int(h, "line") == 0,
+    )
     print("PASS session-dap-frame")
 }
 
@@ -66,20 +111,54 @@ fn variable_row() {
     // a scalar: its value as print shows it inside an aggregate, its type, and no children
     let c = session.VarView { name: "c", value: "122 'z'", ty: "char", indexed: 0, named: 0 }
     let a = session.dap_variable(c, false, 0)
-    assert(field_str(a, "name") == "c" && field_str(a, "value") == "122 'z'" && field_str(a, "type") == "char")
-    assert(field_int(a, "variablesReference") == 0 && field_int(a, "indexedVariables") == -1 && field_int(a, "namedVariables") == -1)
+    assert(
+        field_str(a, "name") == "c" &&
+            field_str(a, "value") == "122 'z'" &&
+            field_str(a, "type") == "char",
+    )
+    assert(
+        field_int(a, "variablesReference") == 0 &&
+            field_int(a, "indexedVariables") == -1 &&
+            field_int(a, "namedVariables") == -1,
+    )
     // an array: no value text, its elements as indexed children
-    let w = session.VarView { name: "words", value: "{{1, 2, 3, 4}}", ty: "int [4]", indexed: 4, named: 0 }
+    let w = session.VarView {
+        name: "words",
+        value: "{{1, 2, 3, 4}}",
+        ty: "int [4]",
+        indexed: 4,
+        named: 0,
+    }
     let b = session.dap_variable(w, false, 4)
-    assert(field_str(b, "value") == "" && field_int(b, "indexedVariables") == 4 && field_int(b, "variablesReference") == 4)
+    assert(
+        field_str(b, "value") == "" &&
+            field_int(b, "indexedVariables") == 4 &&
+            field_int(b, "variablesReference") == 4,
+    )
     // a structure: no value text, its members as named children
-    let p = session.VarView { name: "origin", value: "{{x = 1, y = 2}}", ty: "struct point", indexed: 0, named: 3 }
+    let p = session.VarView {
+        name: "origin",
+        value: "{{x = 1, y = 2}}",
+        ty: "struct point",
+        indexed: 0,
+        named: 3,
+    }
     let d = session.dap_variable(p, false, 5)
     assert(field_str(d, "value") == "" && field_int(d, "namedVariables") == 3)
     // a pointer: its value, and the value it points at as its one named child
-    let q = session.VarView { name: "q", value: "0x7fffffffeac4", ty: "int *", indexed: 0, named: 0 }
+    let q = session.VarView {
+        name: "q",
+        value: "0x7fffffffeac4",
+        ty: "int *",
+        indexed: 0,
+        named: 0,
+    }
     let e = session.dap_variable(q, true, 13)
-    assert(field_str(e, "value") == "0x7fffffffeac4" && field_int(e, "namedVariables") == 1 && field_int(e, "variablesReference") == 13)
+    assert(
+        field_str(e, "value") == "0x7fffffffeac4" &&
+            field_int(e, "namedVariables") == 1 &&
+            field_int(e, "variablesReference") == 13,
+    )
     print("PASS session-dap-variable")
 }
 
@@ -87,17 +166,29 @@ fn stopped_row() {
     let one: List[int] = [1]
     let none: List[int] = []
     let b = session.dap_stopped(session.dap_stop_bp, 1, one, false)
-    assert(field_str(b, "reason") == "breakpoint" && field_int(b, "threadId") == 1 && field_bool(b, "allThreadsStopped") == 1)
+    assert(
+        field_str(b, "reason") == "breakpoint" &&
+            field_int(b, "threadId") == 1 &&
+            field_bool(b, "allThreadsStopped") == 1,
+    )
     let ids = json.get(b, "hitBreakpointIds") else { assert(false); return }
     let first = json.at(ids, 0) else { assert(false); return }
     assert((json.len(ids) else { 0 }) == 1 && (json.as_int(first) else { 0 }) == 1)
     // a signal is reason signal, with no description; the interrupt pause asked for is reason pause
     let s = session.dap_stopped(session.dap_stop_signal, 4, none, false)
-    assert(field_str(s, "reason") == "signal" && field_str(s, "description") == "<absent>" && field_int(s, "threadId") == 4)
+    assert(
+        field_str(s, "reason") == "signal" &&
+            field_str(s, "description") == "<absent>" &&
+            field_int(s, "threadId") == 4,
+    )
     assert(field_str(s, "hitBreakpointIds") == "<absent>")
-    assert(field_str(session.dap_stopped(session.dap_stop_signal, 1, none, true), "reason") == "pause")
+    assert(
+        field_str(session.dap_stopped(session.dap_stop_signal, 1, none, true), "reason") == "pause",
+    )
     // a step that ended where it was going
-    assert(field_str(session.dap_stopped(session.dap_stop_step, 1, none, false), "reason") == "step")
+    assert(
+        field_str(session.dap_stopped(session.dap_stop_step, 1, none, false), "reason") == "step",
+    )
     print("PASS session-dap-stopped")
 }
 
@@ -107,24 +198,49 @@ fn attach_row() {
     // what an attach needs: a pid or a target (the pinned gdb's words when neither is given); coreFile is refused by
     // name, whatever else comes with it (the pinned gdb takes no core over DAP, so no row can hold sniff to one)
     assert(session.dap_attach_check(parsed("{{\"program\": \"/w/prog\", \"pid\": 22}}")) == "")
-    assert(session.dap_attach_check(parsed("{{\"program\": \"/w/k.elf\", \"target\": \"127.0.0.1:41001\"}}")) == "")
-    assert(session.dap_attach_check(parsed("{{\"program\": \"/w/prog\"}}")) == "attach requires either 'pid' or 'target'")
+    assert(
+        session.dap_attach_check(
+            parsed("{{\"program\": \"/w/k.elf\", \"target\": \"127.0.0.1:41001\"}}"),
+        ) ==
+            "",
+    )
+    assert(
+        session.dap_attach_check(parsed("{{\"program\": \"/w/prog\"}}")) ==
+            "attach requires either 'pid' or 'target'",
+    )
     let core = "sniff does not support the attach argument coreFile"
-    assert(session.dap_attach_check(parsed("{{\"program\": \"/w/prog\", \"coreFile\": \"/w/core\"}}")) == core)
+    assert(
+        session.dap_attach_check(
+            parsed("{{\"program\": \"/w/prog\", \"coreFile\": \"/w/core\"}}"),
+        ) ==
+            core,
+    )
     assert(session.dap_attach_check(parsed("{{\"pid\": 22, \"coreFile\": \"/w/core\"}}")) == core)
     // the process event: how the program was started, its path and its process id
     let a = session.dap_process("/w/prog", 22, true)
-    assert(field_str(a, "startMethod") == "attach" && field_str(a, "name") == "/w/prog" && field_int(a, "systemProcessId") == 22)
+    assert(
+        field_str(a, "startMethod") == "attach" &&
+            field_str(a, "name") == "/w/prog" &&
+            field_int(a, "systemProcessId") == 22,
+    )
     assert(field_bool(a, "isLocalProcess") == 1)
     assert(field_str(session.dap_process("/w/prog", 23, false), "startMethod") == "process")
     // a remote target (attach with target): not a local process, and no process id (the pinned gdb's, measured)
     let k = session.dap_remote_process("/w/kernel.elf")
-    assert(field_bool(k, "isLocalProcess") == 0 && field_str(k, "startMethod") == "attach" && field_str(k, "name") == "/w/kernel.elf")
+    assert(
+        field_bool(k, "isLocalProcess") == 0 &&
+            field_str(k, "startMethod") == "attach" &&
+            field_str(k, "name") == "/w/kernel.elf",
+    )
     assert(field_int(k, "systemProcessId") == -1)
     // the stop an attach makes: reason attach, every thread stopped, no breakpoint
     let none: List[int] = []
     let s = session.dap_stopped(session.dap_stop_attach, 1, none, false)
-    assert(field_str(s, "reason") == "attach" && field_int(s, "threadId") == 1 && field_bool(s, "allThreadsStopped") == 1)
+    assert(
+        field_str(s, "reason") == "attach" &&
+            field_int(s, "threadId") == 1 &&
+            field_bool(s, "allThreadsStopped") == 1,
+    )
     assert(field_str(s, "hitBreakpointIds") == "<absent>")
     print("PASS session-dap-attach")
 }
@@ -132,7 +248,10 @@ fn attach_row() {
 fn env_row() {
     // launch's env: the program's environment is exactly the object, sorted by name, and PWD as the shell that starts
     // the pinned gdb's program adds it (measured: LC_ALL PWD SNIFF_ROW for an env of SNIFF_ROW and LC_ALL)
-    let (got, why) = session.dap_env(parsed("{{\"SNIFF_ROW\": \"env-row\", \"LC_ALL\": \"C\"}}"), "/w/c/where")
+    let (got, why) = session.dap_env(
+        parsed("{{\"SNIFF_ROW\": \"env-row\", \"LC_ALL\": \"C\"}}"),
+        "/w/c/where",
+    )
     assert(why == "" && got.len == 3)
     assert(got[0] == "LC_ALL=C" && got[1] == "PWD=/w/c/where" && got[2] == "SNIFF_ROW=env-row")
     // a PWD the object gives is kept as given

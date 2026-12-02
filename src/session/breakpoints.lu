@@ -33,10 +33,15 @@ fn parse_uint(text: str) -> Val {
         for b in str_from(t, 2).bytes() {
             let c = b as int
             var d = 0
-            if c >= 48 && c <= 57 { d = c - 48 }
-            else if c >= 97 && c <= 102 { d = c - 87 }
-            else if c >= 65 && c <= 70 { d = c - 55 }
-            else { return val_fail("") }
+            if c >= 48 && c <= 57 {
+                d = c - 48
+            } else if c >= 97 && c <= 102 {
+                d = c - 87
+            } else if c >= 65 && c <= 70 {
+                d = c - 55
+            } else {
+                return val_fail("")
+            }
             v = v * 16 + d as u64
             any = true
         }
@@ -53,14 +58,30 @@ fn symbol_address(p: Prog, name: str) -> Val {
     var i = 0
     while i < p.funcs.len {
         if p.funcs[i].name == name && p.funcs[i].low != 0 {
-            return Val { ok: true, why: "", ty: -1, bytes: [], addr: p.funcs[i].low, has_addr: true, reg: -1 }
+            return Val {
+                ok: true,
+                why: "",
+                ty: -1,
+                bytes: [],
+                addr: p.funcs[i].low,
+                has_addr: true,
+                reg: -1,
+            }
         }
         i += 1
     }
     i = 0
     while i < p.syms.len {
         if p.syms[i].name == name {
-            return Val { ok: true, why: "", ty: -1, bytes: [], addr: p.syms[i].addr, has_addr: true, reg: -1 }
+            return Val {
+                ok: true,
+                why: "",
+                ty: -1,
+                bytes: [],
+                addr: p.syms[i].addr,
+                has_addr: true,
+                reg: -1,
+            }
         }
         i += 1
     }
@@ -201,8 +222,11 @@ fn resolve_function(s: Session, name: str) -> Resolved {
             let low = s.prog.funcs[i].low
             // A function no line-table row covers (wolf 0.2.38's artificial entry shim) gets
             // the prologue analysis an ELF symbol without DWARF gets, as gdb does.
-            if find_sal(s.prog, low).ok { (mut out).push(skip_prologue(s.prog, low)) }
-            else { (mut out).push(skip_prologue_no_debug(s, low)) }
+            if find_sal(s.prog, low).ok {
+                (mut out).push(skip_prologue(s.prog, low))
+            } else {
+                (mut out).push(skip_prologue_no_debug(s, low))
+            }
         }
         i += 1
     }
@@ -213,7 +237,12 @@ fn resolve_function(s: Session, name: str) -> Resolved {
             var covered = false
             var k = 0
             while k < s.prog.funcs.len {
-                if s.prog.funcs[k].name == name && s.prog.funcs[k].low != 0 && s.prog.funcs[k].low <= s.prog.syms[i].addr && s.prog.syms[i].addr < s.prog.funcs[k].high { covered = true }
+                if s.prog.funcs[k].name == name &&
+                    s.prog.funcs[k].low != 0 &&
+                    s.prog.funcs[k].low <= s.prog.syms[i].addr &&
+                    s.prog.syms[i].addr < s.prog.funcs[k].high {
+                    covered = true
+                }
                 k += 1
             }
             if !covered { (mut out).push(skip_prologue_no_debug(s, s.prog.syms[i].addr)) }
@@ -223,7 +252,9 @@ fn resolve_function(s: Session, name: str) -> Resolved {
     if out.len > 0 { return Resolved { err: "", addrs: out, abs: false } }
     // a fully stripped static program has no symbol of any kind; a stripped PIE (the dynamic builds measured so
     // far) keeps its dynamic symbols, so gdb says the function is not defined there. A non-PIE dynamic program is unmeasured.
-    if !s.prog.pie && s.prog.funcs.len == 0 && s.prog.syms.len == 0 { return resolved_err("No symbol table is loaded.  Use the \"file\" command.") }
+    if !s.prog.pie && s.prog.funcs.len == 0 && s.prog.syms.len == 0 {
+        return resolved_err("No symbol table is loaded.  Use the \"file\" command.")
+    }
     resolved_err("Function \"{name}\" not defined.")
 }
 
@@ -234,8 +265,8 @@ fn skip_prologue_no_debug(s: Session, start: u64) -> u64 {
     var a = 0
     if r[0] as int == 243 && r[1] as int == 15 && r[2] as int == 30 && r[3] as int == 250 { a = 4 }
     if r[a] as int == 85 {
-        if (r[a + 1] as int == 72 && r[a + 2] as int == 137 && r[a + 3] as int == 229) ||
-           (r[a + 1] as int == 72 && r[a + 2] as int == 139 && r[a + 3] as int == 236) {
+        if r[a + 1] as int == 72 && r[a + 2] as int == 137 && r[a + 3] as int == 229 ||
+            r[a + 1] as int == 72 && r[a + 2] as int == 139 && r[a + 3] as int == 236 {
             return start + (a + 4) as u64
         }
     }

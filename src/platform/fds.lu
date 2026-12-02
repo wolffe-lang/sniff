@@ -6,14 +6,20 @@
 import c "stdlib.h"
 
 extern "c" fn read(fd: i32, buf: *u8, n: u64) -> i64
+
 extern "c" fn write(fd: i32, buf: *u8, n: u64) -> i64
+
 extern "c" fn poll(fds: *u8, n: u64, timeout: i32) -> i32
+
 extern "c" fn pipe(fds: *i32) -> i32
+
 // ioctl(2) is variadic, and FIOCLEX reads no third argument: it is declared with the two it takes (aarch64 macOS
 // passes a variadic argument differently from a named one, so nothing variadic is declared here)
 extern "c" fn ioctl(fd: i32, request: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn close(fd: i32) -> i32
+
 // open(2) reads its third argument only with O_CREAT, which is never given here
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn open(path: *u8, flags: i32) -> i32
@@ -21,10 +27,13 @@ extern "c" fn open(path: *u8, flags: i32) -> i32
 /// ioctl(2)'s FIOCLEX: the descriptor is closed across an exec.
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 const fioclex: u64 = 21585
+
 #[cfg(target = "aarch64-apple-darwin")]
 const fioclex: u64 = 536897025
+
 /// poll(2)'s POLLIN; a hung-up or failed descriptor is reported whatever was asked.
 const pollin: int = 1
+
 /// The most descriptors one fd_poll waits on (8 bytes each in its buffer).
 pub const fd_poll_max: int = 16
 
@@ -92,7 +101,9 @@ pub fn fd_poll(buf: u64, fds: List[int], ms: int) -> List[int] {
         if k <= 0 { return ready }
         i = 0
         while i < n {
-            if fds[i] >= 0 && (b[8 * i + 6] as int != 0 || b[8 * i + 7] as int != 0) { (mut ready).push(fds[i]) }
+            if fds[i] >= 0 && (b[8 * i + 6] as int != 0 || b[8 * i + 7] as int != 0) {
+                (mut ready).push(fds[i])
+            }
             i += 1
         }
     }

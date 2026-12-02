@@ -18,26 +18,35 @@ pub error PacketError = {
 
 /// The most data sniff sends in one packet, whatever the stub's PacketSize says.
 pub const send_cap_max: int = 16384
+
 /// The send cap before the stub has given a PacketSize or a `g` reply: a connect's packets are short.
 pub const send_cap_floor: int = 256
+
 /// The most data a reply may hold, as framed and after its runs are expanded.
 pub const reply_cap: int = 65536
+
 /// A packet goes again at most this many times, after a `-` or after reply_ms passes unanswered.
 pub const resend_cap: int = 3
+
 /// Milliseconds for an acknowledgment, or for the reply to a packet that does not resume the target:
 /// the default the manual gives for `set remotetimeout` (Remote Configuration).
 pub const reply_ms: int = 2000
 
 /// `scan` found less than a whole frame: read more and scan again from the same place.
 pub const scan_need: int = 0
+
 /// `scan` found `+`, the acknowledgment (Overview).
 pub const scan_ack: int = 1
+
 /// `scan` found `-`, the request to send again (Overview).
 pub const scan_nack: int = 2
+
 /// `scan` found a whole packet.
 pub const scan_packet: int = 3
+
 /// `scan` found a byte outside any packet, which is skipped.
 pub const scan_junk: int = 4
+
 /// `scan` found the interrupt byte 0x03 outside a packet (Interrupts).
 pub const scan_interrupt: int = 5
 
@@ -52,19 +61,23 @@ pub struct Scan {
 
 /// An empty reply: the packet is not supported (Standard Replies).
 pub const reply_empty: int = 0
+
 /// The reply `OK`.
 pub const reply_ok: int = 1
+
 /// `E` and two hex digits: an error whose number the protocol does not define (Standard Replies).
 pub const reply_error: int = 2
+
 /// `E.` and text: an error in words (Standard Replies).
 pub const reply_error_text: int = 3
+
 /// Any other reply: the packet's own data.
 pub const reply_data: int = 4
 
 /// The sum of the data's bytes modulo 256 (Overview).
 pub fn checksum(data: List[byte]) -> int {
     var s: int = 0
-    for b in data { s = (s + (b as int)) % 256 }
+    for b in data { s = (s + b as int) % 256 }
     s
 }
 
@@ -157,7 +170,7 @@ pub fn decode(raw: List[byte], binary: bool) -> List[byte] ! PacketError {
             if i + 1 >= raw.len { return bad_escape }
             if out.len >= reply_cap { return reply_too_long }
             let e = raw[i + 1] as int
-            (mut out).push((if (e & 32) != 0 { e - 32 } else { e + 32 }) as byte)
+            (mut out).push((if e & 32 != 0 { e - 32 } else { e + 32 }) as byte)
             i += 2
         } else {
             if out.len >= reply_cap { return reply_too_long }
@@ -221,7 +234,7 @@ pub fn parse_hex(s: List[byte]) -> u64 ! PacketError {
     while j < s.len {
         let d = hex_value(s[j])
         if d < 0 { return bad_hex }
-        if j >= i { v = (v << 4) | (d as u64) }
+        if j >= i { v = v << 4 | d as u64 }
         j += 1
     }
     v

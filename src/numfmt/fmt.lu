@@ -45,8 +45,8 @@ fn limbs_text(a: List[int]) -> str {
 fn strip_zeros(text: str) -> str {
     var t = text
     if !t.contains(".") { return t }
-    while t.ends_with("0") { t = t.get(0..(t.len() - 1)) else { t } }
-    if t.ends_with(".") { t = t.get(0..(t.len() - 1)) else { t } }
+    while t.ends_with("0") { t = t.get(0..t.len() - 1) else { t } }
+    if t.ends_with(".") { t = t.get(0..t.len() - 1) else { t } }
     t
 }
 
@@ -70,15 +70,19 @@ fn format_g(neg: bool, mant: u64, exp2: int, prec: int) -> str {
         let rest = digits.get(prec..digits.len()) else { "" }
         var up = false
         let first = rest.get(0..1) else { "0" }
-        if first > "5" { up = true }
-        else if first == "5" {
+        if first > "5" {
+            up = true
+        } else if first == "5" {
             let tail = rest.get(1..rest.len()) else { "" }
             var nonzero = false
             for b in tail.bytes() { if b as int != 48 { nonzero = true } }
-            if nonzero { up = true }
-            else {
-                let last = keep.get((prec - 1)..prec) else { "0" }
-                if last == "1" || last == "3" || last == "5" || last == "7" || last == "9" { up = true }
+            if nonzero {
+                up = true
+            } else {
+                let last = keep.get(prec - 1..prec) else { "0" }
+                if last == "1" || last == "3" || last == "5" || last == "7" || last == "9" {
+                    up = true
+                }
             }
         }
         digits = keep
@@ -87,11 +91,20 @@ fn format_g(neg: bool, mant: u64, exp2: int, prec: int) -> str {
             var i = bytes.len - 1
             var carry = true
             while i >= 0 && carry {
-                if bytes[i] as int == 57 { bytes[i] = 48 as byte; i -= 1 }
-                else { bytes[i] = (bytes[i] as int + 1) as byte; carry = false }
+                if bytes[i] as int == 57 {
+                    bytes[i] = 48 as byte
+                    i -= 1
+                } else {
+                    bytes[i] = (bytes[i] as int + 1) as byte
+                    carry = false
+                }
             }
             digits = str_from_utf8(bytes) else { digits }
-            if carry { digits = "1{digits}"; digits = digits.get(0..prec) else { digits }; x += 1 }
+            if carry {
+                digits = "1{digits}"
+                digits = digits.get(0..prec) else { digits }
+                x += 1
+            }
         }
     }
     while digits.len() < prec { digits = "{digits}0" }
@@ -104,8 +117,8 @@ fn format_g(neg: bool, mant: u64, exp2: int, prec: int) -> str {
         return "{sign}{frac}e{if x < 0 { "-" } else { "+" }}{es}"
     }
     if x >= 0 {
-        let whole = digits.get(0..(x + 1)) else { digits }
-        let frac = digits.get((x + 1)..digits.len()) else { "" }
+        let whole = digits.get(0..x + 1) else { digits }
+        let frac = digits.get(x + 1..digits.len()) else { "" }
         return "{sign}{strip_zeros("{whole}.{frac}")}"
     }
     let zeros = "0".repeat(0 - x - 1)
@@ -114,8 +127,8 @@ fn format_g(neg: bool, mant: u64, exp2: int, prec: int) -> str {
 
 /// gdb's text for a binary64 value given as its 64 bits (%.17g).
 pub fn fmt_double(bits: u64) -> str {
-    let neg = (bits >> 63) == 1
-    let e = ((bits >> 52) & 2047) as int
+    let neg = bits >> 63 == 1
+    let e = (bits >> 52 & 2047) as int
     let m = bits & 4503599627370495
     if e == 2047 {
         if m == 0 { return if neg { "-inf" } else { "inf" } }
@@ -128,8 +141,8 @@ pub fn fmt_double(bits: u64) -> str {
 
 /// gdb's text for a binary32 value given as its 32 bits (%.9g).
 pub fn fmt_float(bits: u64) -> str {
-    let neg = (bits >> 31) == 1
-    let e = ((bits >> 23) & 255) as int
+    let neg = bits >> 31 == 1
+    let e = (bits >> 23 & 255) as int
     let m = bits & 8388607
     if e == 255 {
         if m == 0 { return if neg { "-inf" } else { "inf" } }

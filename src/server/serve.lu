@@ -1,3 +1,4 @@
+use platform
 // sniff-server's loop (the Server and Remote Stub nodes): start PROG under ptrace, listen on one address, take one
 // client, and answer each request until the client detaches, kills the program or closes. While one client is
 // attached a second gets the E.text reply to its first packet and is closed, by name. The loop waits on the client and
@@ -5,7 +6,6 @@
 // client cost nothing; while it runs, each wait lasts run_poll_ms at most and is followed by a wait for the program
 // that never blocks, so the interrupt byte is seen within run_poll_ms.
 use remote
-use platform
 
 /// The longest wait on the sockets while the program runs, in milliseconds: the interrupt's bound.
 pub const run_poll_ms: int = 100
@@ -16,6 +16,7 @@ pub const second_client_reply: str = "E.sniff-server serves one client at a time
 // The g reply's registers in the description's order: 17 eight-byte slots of user_regs_struct (rax rbx rcx rdx rsi
 // rdi rbp rsp r8-r15 rip), then 7 four-byte ones (eflags cs ss ds es fs gs); fs_base and gs_base come last.
 fn g_slots8() -> List[int] { [10, 5, 11, 12, 13, 14, 4, 19, 9, 8, 7, 6, 3, 2, 1, 0, 16] }
+
 fn g_slots4() -> List[int] { [18, 17, 20, 23, 24, 25, 26] }
 
 // Each register's size in bytes, by its number in the description.
@@ -62,7 +63,9 @@ struct Stub {
 }
 
 fn no_bytes() -> List[byte] { let n: List[byte] = []; n }
+
 fn no_u64s() -> List[u64] { let n: List[u64] = []; n }
+
 fn no_ints() -> List[int] { let n: List[int] = []; n }
 
 fn say(text: str) {
@@ -73,21 +76,28 @@ fn le(v: u64, n: int) -> List[byte] {
     var out: List[byte] = []
     var x = v
     var i: int = 0
-    while i < n { (mut out).push((x & 255) as int as byte); x = x >> 8; i += 1 }
+    while i < n {
+        (mut out).push((x & 255) as int as byte)
+        x = x >> 8
+        i += 1
+    }
     out
 }
 
 fn from_le(b: List[byte], at: int, n: int) -> u64 {
     var v: u64 = 0
     var i = n - 1
-    while i >= 0 { v = (v << 8) | (b[at + i] as int as u64); i -= 1 }
+    while i >= 0 { v = v << 8 | b[at + i] as int as u64; i -= 1 }
     v
 }
 
 fn slice(b: List[byte], at: int, n: int) -> List[byte] {
     var out: List[byte] = []
     var i: int = 0
-    while i < n { if at + i < b.len { (mut out).push(b[at + i]) } else { (mut out).push(0 as byte) }; i += 1 }
+    while i < n {
+        if at + i < b.len { (mut out).push(b[at + i]) } else { (mut out).push(0 as byte) }
+        i += 1
+    }
     out
 }
 
@@ -141,8 +151,16 @@ fn reg_offset(n: int) -> int {
 fn fp_place(n: int) -> (int, int) {
     if n >= 24 && n < 32 { return (platform.fpregs_st + 16 * (n - 24), 10) }
     if n >= 40 && n < 56 { return (platform.fpregs_xmm + 16 * (n - 40), 16) }
-    let offs = [platform.fpregs_cwd, platform.fpregs_swd, platform.fpregs_ftw, platform.fpregs_rip + 4, platform.fpregs_rip,
-                platform.fpregs_rdp + 4, platform.fpregs_rdp, platform.fpregs_fop]
+    let offs = [
+        platform.fpregs_cwd,
+        platform.fpregs_swd,
+        platform.fpregs_ftw,
+        platform.fpregs_rip + 4,
+        platform.fpregs_rip,
+        platform.fpregs_rdp + 4,
+        platform.fpregs_rdp,
+        platform.fpregs_fop,
+    ]
     let lens = [2, 2, 1, 4, 4, 4, 4, 2]
     if n >= 32 && n < 40 { return (offs[n - 32], lens[n - 32]) }
     if n == 56 { return (platform.fpregs_mxcsr, 4) }
@@ -155,7 +173,15 @@ fn write_register(st: Stub, n: int, b: List[byte]) -> bool {
     let sizes = reg_sizes()
     if n < 0 || n >= sizes.len || b.len != sizes[n] { return false }
     var slot: int = -1
-    if n < 17 { slot = g_slots8()[n] } else if n < 24 { slot = g_slots4()[n - 17] } else if n == 57 { slot = 21 } else if n == 58 { slot = 22 }
+    if n < 17 {
+        slot = g_slots8()[n]
+    } else if n < 24 {
+        slot = g_slots4()[n - 17]
+    } else if n == 57 {
+        slot = 21
+    } else if n == 58 {
+        slot = 22
+    }
     if slot < 0 {
         let (off, count) = fp_place(n)
         if off < 0 { return false }
@@ -163,7 +189,7 @@ fn write_register(st: Stub, n: int, b: List[byte]) -> bool {
         var fp = platform.target_fpregs(tt)
         if fp.len != platform.fpregs_size { return false }
         if n == 34 {
-            let full = (b[0] as int) | ((b[1] as int) << 8)
+            let full = b[0] as int | b[1] as int << 8
             fp[off] = x87_abridged_tag(full) as byte
         } else {
             var i: int = 0
@@ -208,7 +234,7 @@ fn memory(st: Stub, addr: u64, n: int) -> str {
     var i: int = 0
     while i < st.bp_addrs.len {
         let a = st.bp_addrs[i]
-        if a >= addr && a < addr + (b.len as u64) { b[(a - addr) as int] = st.bp_bytes[i] }
+        if a >= addr && a < addr + b.len as u64 { b[(a - addr) as int] = st.bp_bytes[i] }
         i += 1
     }
     hex(b)
@@ -237,7 +263,10 @@ fn remove_break(mut st: Stub, addr: u64) -> str {
     var a: List[u64] = []
     var b: List[byte] = []
     var j: int = 0
-    while j < st.bp_addrs.len { if j != i { (mut a).push(st.bp_addrs[j]); (mut b).push(st.bp_bytes[j]) }; j += 1 }
+    while j < st.bp_addrs.len {
+        if j != i { (mut a).push(st.bp_addrs[j]); (mut b).push(st.bp_bytes[j]) }
+        j += 1
+    }
     st.bp_addrs = a
     st.bp_bytes = b
     "OK"
@@ -246,7 +275,15 @@ fn remove_break(mut st: Stub, addr: u64) -> str {
 // The watches into every thread's debug registers.
 fn arm_watches(st: Stub) -> bool {
     for tid in platform.target_task_ids(st.t) {
-        if platform.target_set_watches(platform.target_thread(st.t, tid), st.w_addrs, st.w_lens, st.w_kinds) != "" { return false }
+        if platform.target_set_watches(
+            platform.target_thread(st.t, tid),
+            st.w_addrs,
+            st.w_lens,
+            st.w_kinds,
+        ) !=
+            "" {
+            return false
+        }
     }
     true
 }
@@ -259,7 +296,10 @@ fn watch(mut st: Stub, insert: bool, ty: int, addr: u64, n: int) -> str {
     var i: int = 0
     while i < st.w_addrs.len {
         if !(st.w_addrs[i] == addr && st.w_lens[i] == n && st.w_types[i] == ty) {
-            (mut a).push(st.w_addrs[i]); (mut l).push(st.w_lens[i]); (mut k).push(st.w_kinds[i]); (mut y).push(st.w_types[i])
+            (mut a).push(st.w_addrs[i])
+            (mut l).push(st.w_lens[i])
+            (mut k).push(st.w_kinds[i])
+            (mut y).push(st.w_types[i])
         }
         i += 1
     }
@@ -267,7 +307,15 @@ fn watch(mut st: Stub, insert: bool, ty: int, addr: u64, n: int) -> str {
         if a.len >= platform.target_watch_slots(st.t) { return "E01" }
         (mut a).push(addr)
         (mut l).push(n)
-        (mut k).push(if ty == 1 { platform.watch_exec } else if ty == 2 { platform.watch_write } else { platform.watch_access })
+        (mut k).push(
+            if ty == 1 {
+                platform.watch_exec
+            } else if ty == 2 {
+                platform.watch_write
+            } else {
+                platform.watch_access
+            },
+        )
         (mut y).push(ty)
     }
     st.w_addrs = a
@@ -319,7 +367,9 @@ fn thread_list(st: Stub) -> str {
 fn resume(mut st: Stub, r: Request) -> str {
     var sig: int = 0
     if r.sig != 0 {
-        let h = host_signal(r.sig) else { return "E.sniff-server has no measured host number for protocol signal {r.sig}" }
+        let h = host_signal(r.sig) else {
+            return "E.sniff-server has no measured host number for protocol signal {r.sig}"
+        }
         sig = h
     }
     let who = if r.num > 0 { r.num } else { st.sel }
@@ -331,7 +381,9 @@ fn resume(mut st: Stub, r: Request) -> str {
     } else {
         for tid in platform.target_task_ids(st.t) {
             let s = if tid == who { sig } else { 0 }
-            if platform.target_cont(platform.target_thread(st.t, tid), s) >= 0 { (mut moving).push(tid) }
+            if platform.target_cont(platform.target_thread(st.t, tid), s) >= 0 {
+                (mut moving).push(tid)
+            }
         }
         st.stepped = 0
     }
@@ -364,9 +416,9 @@ fn halt_others(mut st: Stub, except: int) {
         if tid != except {
             let _ = platform.target_tgkill(st.t, st.t.pid, tid, 19)
             let s = platform.target_wait_pid(st.t, tid)
-            if s >= 0 && (s & 255) == 127 && ((s >> 8) & 255) != 19 {
+            if s >= 0 && s & 255 == 127 && s >> 8 & 255 != 19 {
                 (mut st.owed).push(tid)
-                if ((s >> 8) & 255) == 5 {
+                if s >> 8 & 255 == 5 {
                     let tt = platform.target_thread(st.t, tid)
                     var r = platform.target_regs(tt)
                     if r.len >= 27 && r[16] > 0 && point_index(st, r[16] - 1) >= 0 {
@@ -384,42 +436,46 @@ fn halt_others(mut st: Stub, except: int) {
 fn stopped(mut st: Stub, w: platform.Waited) -> str {
     let status = w.status
     let leader = w.tid == st.t.pid
-    if !leader && ((status & 255) != 127) {
+    if !leader && status & 255 != 127 {
         // a thread other than the program's first ended: the program goes on
         st.moving = without(st.moving, w.tid)
         return ""
     }
-    if (status & 255) == 127 && (status >> 16) == platform.event_clone {
+    if status & 255 == 127 && status >> 16 == platform.event_clone {
         // a new thread: traced from its start (TRACECLONE); its first stop is swallowed below
         let nt = platform.target_event_pid(platform.target_thread(st.t, w.tid))
         if nt > 0 { (mut st.fresh).push(nt) }
         let _ = platform.target_cont(platform.target_thread(st.t, w.tid), 0)
         return ""
     }
-    if (status & 255) == 127 && ((status >> 8) & 255) == 19 && (index_in(st.fresh, w.tid) >= 0 || index_in(st.owed, w.tid) >= 0) {
+    if status & 255 == 127 &&
+        status >> 8 & 255 == 19 &&
+        (index_in(st.fresh, w.tid) >= 0 || index_in(st.owed, w.tid) >= 0) {
         // a new thread's first stop, or the stop sniff-server sent to halt a thread: neither is the client's
         st.fresh = without(st.fresh, w.tid)
         st.owed = without(st.owed, w.tid)
-        if st.running && platform.target_cont(platform.target_thread(st.t, w.tid), 0) >= 0 { (mut st.moving).push(w.tid) }
+        if st.running && platform.target_cont(platform.target_thread(st.t, w.tid), 0) >= 0 {
+            (mut st.moving).push(w.tid)
+        }
         return ""
     }
     st.sel = w.tid
-    if (status & 127) == 0 {
+    if status & 127 == 0 {
         st.alive = false
         st.running = false
-        let rep = exit_reply((status >> 8) & 255) else { return "W00" }
+        let rep = exit_reply(status >> 8 & 255) else { return "W00" }
         st.last = rep
         return rep
     }
-    if (status & 255) != 127 {
+    if status & 255 != 127 {
         st.alive = false
         st.running = false
         let rep = killed_reply(status & 127) else { return "X09" }
         st.last = rep
         return rep
     }
-    let sig = (status >> 8) & 255
-    if (status >> 16) != 0 {
+    let sig = status >> 8 & 255
+    if status >> 16 != 0 {
         // a ptrace event stop (a new thread): resume it, the client sees nothing
         let _ = platform.target_cont(platform.target_thread(st.t, w.tid), 0)
         return ""
@@ -437,7 +493,10 @@ fn stopped(mut st: Stub, w: platform.Waited) -> str {
         } else if slot >= 0 && slot < st.w_addrs.len {
             reason = if st.w_types[slot] == 2 { "watch" } else { "awatch" }
             addr = st.w_addrs[slot]
-        } else if r.len >= 27 && r[16] > 0 && st.stepped != w.tid && point_index(st, r[16] - 1) >= 0 {
+        } else if r.len >= 27 &&
+            r[16] > 0 &&
+            st.stepped != w.tid &&
+            point_index(st, r[16] - 1) >= 0 {
             r[16] = r[16] - 1
             let _ = platform.target_set_regs(tt, r)
             reason = "swbreak"
@@ -477,7 +536,11 @@ fn answer(mut st: Stub, d: List[byte]) -> str {
         if k == req_kill || k == req_detach { st.done = true; return "OK" }
         return "E01"
     }
-    if k == req_regs { let b = register_file(st); if b.len == 0 { return "E01" }; return hex(b) }
+    if k == req_regs {
+        let b = register_file(st)
+        if b.len == 0 { return "E01" }
+        return hex(b)
+    }
     if k == req_reg {
         let b = register_file(st)
         let sizes = reg_sizes()
@@ -507,7 +570,7 @@ fn answer(mut st: Stub, d: List[byte]) -> str {
         while n < 57 {
             let at = reg_offset(n)
             if n == 34 {
-                let full = (r.data[at] as int) | ((r.data[at + 1] as int) << 8)
+                let full = r.data[at] as int | r.data[at + 1] as int << 8
                 fp[platform.fpregs_ftw] = x87_abridged_tag(full) as byte
             } else {
                 let (off, count) = fp_place(n)
@@ -528,7 +591,7 @@ fn answer(mut st: Stub, d: List[byte]) -> str {
         var i: int = 0
         while i < st.bp_addrs.len {
             let a = st.bp_addrs[i]
-            if a >= r.addr && a < r.addr + (r.data.len as u64) {
+            if a >= r.addr && a < r.addr + r.data.len as u64 {
                 st.bp_bytes[i] = r.data[(a - r.addr) as int]
                 let _ = platform.target_write(st.t, a, [204 as byte])
             }
@@ -537,8 +600,13 @@ fn answer(mut st: Stub, d: List[byte]) -> str {
         return "OK"
     }
     if k == req_insert || k == req_remove {
-        if r.num == 0 { if k == req_insert { return insert_break(mut st, r.addr) }; return remove_break(mut st, r.addr) }
-        if r.num == 1 || r.num == 2 || r.num == 4 { return watch(mut st, k == req_insert, r.num, r.addr, r.len) }
+        if r.num == 0 {
+            if k == req_insert { return insert_break(mut st, r.addr) }
+            return remove_break(mut st, r.addr)
+        }
+        if r.num == 1 || r.num == 2 || r.num == 4 {
+            return watch(mut st, k == req_insert, r.num, r.addr, r.len)
+        }
         return ""
     }
     if k == req_resume { return resume(mut st, r) }
@@ -660,13 +728,36 @@ pub fn serve(at: Listen, prog: str, args: List[str]) -> int {
     }
     let port = net_port(lfd) else { at.port }
     eprint("Listening on {at.host}:{port}")
-    let cfd = net_accept(lfd) else |e| { say("no client: {e}"); let _ = platform.target_kill(t); return 1 }
+    let cfd = net_accept(lfd) else |e| {
+        say("no client: {e}")
+        let _ = platform.target_kill(t)
+        return 1
+    }
     let pid = t.pid
     let first = stop_reply(5, pid, "", 0) else { "T05" }
-    var st = Stub { lfd: lfd, cfd: cfd, t: t, pending: no_bytes(), no_ack: false, running: false, alive: true,
-                    done: false, sel: pid, stepped: 0, last: first, cursor: 0, bp_addrs: no_u64s(), bp_bytes: no_bytes(),
-                    w_addrs: no_u64s(), w_lens: no_ints(), w_kinds: no_ints(), w_types: no_ints(), fresh: no_ints(),
-                    owed: no_ints(), moving: no_ints() }
+    var st = Stub {
+        lfd: lfd,
+        cfd: cfd,
+        t: t,
+        pending: no_bytes(),
+        no_ack: false,
+        running: false,
+        alive: true,
+        done: false,
+        sel: pid,
+        stepped: 0,
+        last: first,
+        cursor: 0,
+        bp_addrs: no_u64s(),
+        bp_bytes: no_bytes(),
+        w_addrs: no_u64s(),
+        w_lens: no_ints(),
+        w_kinds: no_ints(),
+        w_types: no_ints(),
+        fresh: no_ints(),
+        owed: no_ints(),
+        moving: no_ints(),
+    }
     while !st.done {
         let wait_ms = if st.running { run_poll_ms } else { 0 - 1 }
         let nothing: List[int] = []
@@ -676,7 +767,10 @@ pub fn serve(at: Listen, prog: str, args: List[str]) -> int {
         }
         for fd in ready {
             if fd == st.cfd && !client_bytes(mut st) {
-                if st.alive { say("the client closed: the program is killed"); let _ = platform.target_kill(st.t) }
+                if st.alive {
+                    say("the client closed: the program is killed")
+                    let _ = platform.target_kill(st.t)
+                }
                 st.done = true
             }
         }

@@ -8,10 +8,15 @@ fn parse_hex(text: str) -> u64 {
     for b in text.bytes() {
         let c = b as int
         var d = 0
-        if c >= 48 && c <= 57 { d = c - 48 }
-        else if c >= 97 && c <= 102 { d = c - 87 }
-        else if c >= 65 && c <= 70 { d = c - 55 }
-        else { return v }
+        if c >= 48 && c <= 57 {
+            d = c - 48
+        } else if c >= 97 && c <= 102 {
+            d = c - 87
+        } else if c >= 65 && c <= 70 {
+            d = c - 55
+        } else {
+            return v
+        }
         v = v * 16 + d as u64
     }
     v
@@ -55,7 +60,7 @@ fn pack_bytes(b: List[byte]) -> int {
     var i = b.len
     while i > 0 {
         i -= 1
-        v = v * 256 + (b[i] as int)
+        v = v * 256 + b[i] as int
     }
     v
 }
@@ -91,8 +96,11 @@ fn start_process_io(mut s: Session, io: List[int]) -> str {
     // a program that runs replaces the core the session read
     if s.core_on { core_drop(mut s) }
     // launch's env is the program's whole environment; otherwise sniff's own, with gdb's LINES, COLUMNS and PWD
-    let t = if s.env_exact { platform.target_spawn_env(s.prog.path, s.args, io, s.env_list) }
-            else { platform.target_spawn_io(s.prog.path, s.args, "24", "80", io) }
+    let t = if s.env_exact {
+        platform.target_spawn_env(s.prog.path, s.args, io, s.env_list)
+    } else {
+        platform.target_spawn_io(s.prog.path, s.args, "24", "80", io)
+    }
     if t.pid == 0 {
         let why = platform.target_refusal(t)
         if why.len() > 0 { return why }
@@ -177,7 +185,11 @@ fn remove_all(mut s: Session) {
             if s.remote_on {
                 if first { remote_remove(mut s, a, s.bps[i].hw) }
             } else {
-                let _ = platform.target_write(s.target, a, unpack_bytes(s.bps[i].orig, platform.arch_bp_insn().len))
+                let _ = platform.target_write(
+                    s.target,
+                    a,
+                    unpack_bytes(s.bps[i].orig, platform.arch_bp_insn().len),
+                )
             }
             s.bps[i].inserted = false
         }
@@ -226,7 +238,11 @@ fn handle_fork(mut s: Session, st: int) {
     var i: int = 0
     while i < s.bps.len {
         if s.bps[i].inserted {
-            let _ = platform.target_write(ct, bp_rt(s, i), unpack_bytes(s.bps[i].orig, platform.arch_bp_insn().len))
+            let _ = platform.target_write(
+                ct,
+                bp_rt(s, i),
+                unpack_bytes(s.bps[i].orig, platform.arch_bp_insn().len),
+            )
         }
         i += 1
     }
@@ -235,7 +251,10 @@ fn handle_fork(mut s: Session, st: int) {
 }
 
 fn is_fork_event(st: int) -> bool {
-    platform.status_stopped(st) && (st >> 16) != 0 && (st >> 16) <= 3 && platform.status_stop_signal(st) == 5
+    platform.status_stopped(st) &&
+        st >> 16 != 0 &&
+        st >> 16 <= 3 &&
+        platform.status_stop_signal(st) == 5
 }
 
 /// Classify a raw wait status. A SIGTRAP at a breakpoint's address, plus the
@@ -257,7 +276,7 @@ fn classify(mut s: Session, st: int, stepping: bool) -> Event {
     let sig = platform.status_stop_signal(st)
     if sig == 5 {
         let pc = current_pc(s)
-        if !stepping && pc > 0 && (st >> 16) != 259 {
+        if !stepping && pc > 0 && st >> 16 != 259 {
             // a remote stub reports a breakpoint at its own address (as QEMU's does: measured)
             let adjust = if s.remote_on { 0 as u64 } else { platform.arch_trap_adjust() }
             let at = bp_at(s, pc - adjust)
@@ -289,7 +308,10 @@ fn step_insn(mut s: Session) -> Event {
     s.frames_ok = false
     let sig = take_signal(mut s)
     let refused = arm_watches(mut s)
-    if refused.len() > 0 { s.errmsg = refused; return Event { kind: ev_error, signal: 0, code: 0, bp: -1 } }
+    if refused.len() > 0 {
+        s.errmsg = refused
+        return Event { kind: ev_error, signal: 0, code: 0, bp: -1 }
+    }
     if s.remote_on {
         if !remote_resume(mut s, true) { return lost() }
         let st = remote_wait(mut s)
@@ -312,7 +334,10 @@ fn step_insn(mut s: Session) -> Event {
         if platform.target_step(s.target, 0) < 0 { s.alive = false; return lost() }
         st = platform.target_wait(s.target)
     }
-    if st >= 0 && !platform.status_stopped(st) && s.target.pid != s.inferior.pid && thr_index(s, s.target.pid) >= 0 {
+    if st >= 0 &&
+        !platform.status_stopped(st) &&
+        s.target.pid != s.inferior.pid &&
+        thr_index(s, s.target.pid) >= 0 {
         // the selected thread ended under the step: the session goes on with the program's others
         thr_gone(mut s, thr_index(s, s.target.pid))
         return cont_event(mut s)
@@ -321,10 +346,19 @@ fn step_insn(mut s: Session) -> Event {
 }
 
 /// Eligibility for advancing another stopped thread; kept pure for the all-stop counterexamples.
-pub fn step_over_candidate(tid: int, keep: int, running: bool, pending: int, event_tid: int,
-                          remote_on: bool, remote_stop: int) -> bool {
+pub fn step_over_candidate(
+    tid: int,
+    keep: int,
+    running: bool,
+    pending: int,
+    event_tid: int,
+    remote_on: bool,
+    remote_stop: int,
+) -> bool {
     let reported = if remote_on { remote_stop } else { event_tid }
-    tid != keep && !running && pending < 0 &&
+    tid != keep &&
+        !running &&
+        pending < 0 &&
         (if remote_on { reported > 0 && tid == reported } else { reported == 0 || tid == reported })
 }
 
@@ -345,7 +379,17 @@ fn step_others_over(mut s: Session) -> Event {
     var i = 0
     while i < s.thr.len {
         let tid = s.thr[i].tid
-        if step_over_candidate(tid, keep, s.thr[i].running, s.thr[i].pending, ev, s.remote_on, remote_stop) { (mut tids).push(tid) }
+        if step_over_candidate(
+            tid,
+            keep,
+            s.thr[i].running,
+            s.thr[i].pending,
+            ev,
+            s.remote_on,
+            remote_stop,
+        ) {
+            (mut tids).push(tid)
+        }
         i += 1
     }
     for tid in tids {
@@ -440,7 +484,9 @@ fn cont_event(mut s: Session) -> Event {
         }
         let e = classify(mut s, st, false)
         if e.kind == ev_breakpoint && s.bps[e.bp].watch_end > 0 {
-            if scope_ended(mut s, e.bp) { return Event { kind: ev_scope, signal: 5, code: 0, bp: -1 } }
+            if scope_ended(mut s, e.bp) {
+                return Event { kind: ev_scope, signal: 5, code: 0, bp: -1 }
+            }
             // a deeper call of the same function returned: step over the breakpoint and run on
             return cont_event(mut s)
         }

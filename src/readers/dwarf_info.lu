@@ -128,8 +128,11 @@ fn dwarf_info_table(
         i += 1
     }
     if offset >= info.abbrev.length as u64 { return dwarf_info_invalid_abbrev_offset }
-    var c = cursor(info.abbrev.start + offset as int, info.abbrev.start + info.abbrev.length,
-        info.fuel_remaining)
+    var c = cursor(
+        info.abbrev.start + offset as int,
+        info.abbrev.start + info.abbrev.length,
+        info.fuel_remaining,
+    )
     let parsed = dwarf_abbrevs(data, mut c, limits.abbreviations, limits.attributes)
     info.fuel_remaining = c.fuel
     let abbrevs = parsed?
@@ -181,11 +184,20 @@ fn dwarf_info_unit(
             // A null entry closes the innermost open children list. At unit
             // level it is padding and is kept, so dumps see every byte.
             (mut info.entries).push(DwarfEntry {
-                offset: offset, unit: unit_index, parent: parent, depth: parents.len,
-                code: 0, tag: 0, has_children: false, is_null: true,
-                first_attribute: info.attributes.len, attribute_count: 0,
+                offset: offset,
+                unit: unit_index,
+                parent: parent,
+                depth: parents.len,
+                code: 0,
+                tag: 0,
+                has_children: false,
+                is_null: true,
+                first_attribute: info.attributes.len,
+                attribute_count: 0,
             })
-            if parents.len > 0 { let _ = (mut parents).pop() else { return dwarf_info_invalid_tree } }
+            if parents.len > 0 {
+                let _ = (mut parents).pop() else { return dwarf_info_invalid_tree }
+            }
             continue
         }
         if info.die_count >= limits.dies { return resource_limit }
@@ -201,14 +213,23 @@ fn dwarf_info_unit(
             let spec = copy info.tables[table].abbrevs[slot].attrs[k]
             let value = dwarf_form(data, mut body, header, spec)?
             (mut info.attributes).push(DwarfAttribute {
-                entry: index, attribute: spec.attribute, value: value,
+                entry: index,
+                attribute: spec.attribute,
+                value: value,
             })
             k += 1
         }
         (mut info.entries).push(DwarfEntry {
-            offset: offset, unit: unit_index, parent: parent, depth: parents.len,
-            code: code, tag: tag, has_children: children, is_null: false,
-            first_attribute: first_attribute, attribute_count: spec_count,
+            offset: offset,
+            unit: unit_index,
+            parent: parent,
+            depth: parents.len,
+            code: code,
+            tag: tag,
+            has_children: children,
+            is_null: false,
+            first_attribute: first_attribute,
+            attribute_count: spec_count,
         })
         info.die_count += 1
         if children { (mut parents).push(index) }
@@ -218,7 +239,10 @@ fn dwarf_info_unit(
     c.pos = header.end
     c.fuel = body.fuel
     (mut info.units).push(DwarfInfoUnit {
-        header: header, first_entry: first, end_entry: info.entries.len, abbrev_table: table,
+        header: header,
+        first_entry: first,
+        end_entry: info.entries.len,
+        abbrev_table: table,
     })
 }
 
@@ -378,7 +402,7 @@ pub fn dwarf_info_read(
             if raw >= limit as u64 { return dwarf_info_invalid_reference }
             let k = base + raw as int - info.info.start
             if k < 0 || k >= info.info.length { return dwarf_info_invalid_reference }
-            if (starts[k / 64] >> (k % 64) as u64) & 1 == 0 { return dwarf_info_invalid_reference }
+            if starts[k / 64] >> (k % 64) as u64 & 1 == 0 { return dwarf_info_invalid_reference }
         }
         i += 1
     }
@@ -399,7 +423,7 @@ fn dwarf_info_starts(info: DwarfInfo) -> List[u64] {
         if !info.entries[e].is_null {
             let k = info.entries[e].offset - info.info.start
             if k >= 0 && k < info.info.length {
-                bits[k / 64] = bits[k / 64] | (1 as u64) << (k % 64) as u64
+                bits[k / 64] = bits[k / 64] | 1 as u64 << (k % 64) as u64
             }
         }
         e += 1

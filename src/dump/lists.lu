@@ -34,7 +34,12 @@ pub fn dump_ranges(mut o: Out, data: List[byte], s: readers.DebugSections) -> ()
 }
 
 /// Render DWARF 4 .debug_loc lists with decoded expressions.
-pub fn dump_loc(mut o: Out, n: Names, data: List[byte], s: readers.DebugSections) -> () ! DumpError {
+pub fn dump_loc(
+    mut o: Out,
+    n: Names,
+    data: List[byte],
+    s: readers.DebugSections,
+) -> () ! DumpError {
     line(mut o, ".debug_loc contents:")
     let arch = arch_of(s)
     let unit = expr_section_unit(s)
@@ -59,7 +64,10 @@ pub fn dump_loc(mut o: Out, n: Names, data: List[byte], s: readers.DebugSections
             open = false
         } else if e.kind == readers.dwarf_list4_pair {
             if known {
-                put(mut o, "            [0x{hex16(wrap_add(base, e.value1))}, 0x{hex16(wrap_add(base, e.value2))}): ")
+                put(
+                    mut o,
+                    "            [0x{hex16(wrap_add(base, e.value1))}, 0x{hex16(wrap_add(base, e.value2))}): ",
+                )
             } else if s.format == readers.object_elf {
                 put(mut o, "            [0x{hex16(e.value1)}, 0x{hex16(e.value2)}): ")
             } else {
@@ -75,12 +83,23 @@ pub fn dump_loc(mut o: Out, n: Names, data: List[byte], s: readers.DebugSections
     }
 }
 
-fn lists_header(mut o: Out, data: List[byte], t: readers.DwarfIndexTable, what: str) -> () ! DumpError {
+fn lists_header(
+    mut o: Out,
+    data: List[byte],
+    t: readers.DwarfIndexTable,
+    what: str,
+) -> () ! DumpError {
     let header = if t.offset_size == 8 { 12 } else { 4 }
     let length = (t.end - t.start - header) as u64
     let format = if t.offset_size == 8 { "DWARF64" } else { "DWARF32" }
-    put(mut o, "{what} list header: length = {hex_offset(length, t.offset_size)}, format = {format}, ")
-    put(mut o, "version = 0x{hex4(t.version as u64)}, addr_size = 0x{hex2(t.address_size as u64)}, ")
+    put(
+        mut o,
+        "{what} list header: length = {hex_offset(length, t.offset_size)}, format = {format}, ",
+    )
+    put(
+        mut o,
+        "version = 0x{hex4(t.version as u64)}, addr_size = 0x{hex2(t.address_size as u64)}, ",
+    )
     line(mut o, "seg_size = 0x00, offset_entry_count = 0x{hex8(t.count as u64)}")
     if t.count > 0 {
         line(mut o, "offsets: [")
@@ -116,7 +135,10 @@ pub fn dump_rnglists(mut o: Out, data: List[byte], s: readers.DebugSections) -> 
             } else if r.kind == 5 {
                 base = r.value1
             } else if r.kind == 4 {
-                line(mut o, "[0x{hex16(wrap_add(base, r.value1))}, 0x{hex16(wrap_add(base, r.value2))})")
+                line(
+                    mut o,
+                    "[0x{hex16(wrap_add(base, r.value1))}, 0x{hex16(wrap_add(base, r.value2))})",
+                )
             } else if r.kind == 6 {
                 line(mut o, "[0x{hex16(r.value1)}, 0x{hex16(r.value2)})")
             } else if r.kind == 7 {
@@ -129,7 +151,12 @@ pub fn dump_rnglists(mut o: Out, data: List[byte], s: readers.DebugSections) -> 
 }
 
 /// Render DWARF 4 .debug_loc lists with decoded expressions.
-pub fn dump_loclists(mut o: Out, n: Names, data: List[byte], s: readers.DebugSections) -> () ! DumpError {
+pub fn dump_loclists(
+    mut o: Out,
+    n: Names,
+    data: List[byte],
+    s: readers.DebugSections,
+) -> () ! DumpError {
     line(mut o, ".debug_loclists contents:")
     let arch = arch_of(s)
     let unit = expr_section_unit(s)
@@ -172,7 +199,10 @@ pub fn dump_loclists(mut o: Out, n: Names, data: List[byte], s: readers.DebugSec
                 } else if r.kind == 5 {
                     put(mut o, "            {lists_raw_name(r.kind):<23}: ")
                 } else {
-                    put(mut o, "            {lists_raw_name(r.kind):<23}(0x{hex16(r.value1)}, 0x{hex16(r.value2)}): ")
+                    put(
+                        mut o,
+                        "            {lists_raw_name(r.kind):<23}(0x{hex16(r.value1)}, 0x{hex16(r.value2)}): ",
+                    )
                 }
                 put_expr(mut o, n, data, r.expr, unit, s.info.span, arch)
                 line(mut o, "")

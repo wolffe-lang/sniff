@@ -28,8 +28,10 @@ pub error DwarfFrameError = {
 
 /// FrameEntry.kind of a CIE.
 pub const frame_cie: int = 1
+
 /// FrameEntry.kind of an FDE.
 pub const frame_fde: int = 2
+
 /// FrameEntry.kind of an .eh_frame zero-length terminator.
 pub const frame_terminator: int = 3
 
@@ -91,19 +93,42 @@ pub struct FrameSection {
 
 fn frame_empty_cie(at: int) -> FrameCie {
     FrameCie {
-        offset: at, end: at, length: 0, offset_size: 4, id: 0, version: 0,
-        augmentation: ByteSpan { start: at, length: 0 }, address_size: 8, segment_size: 0,
-        code_align: 0, data_align: 0, return_register: 0, has_aug_data: false,
-        aug_data: ByteSpan { start: at, length: 0 }, fde_encoding: 0, lsda_encoding: 255,
-        has_personality: false, personality_encoding: 255, personality: 0,
-        signal_frame: false, instructions: ByteSpan { start: at, length: 0 },
+        offset: at,
+        end: at,
+        length: 0,
+        offset_size: 4,
+        id: 0,
+        version: 0,
+        augmentation: ByteSpan { start: at, length: 0 },
+        address_size: 8,
+        segment_size: 0,
+        code_align: 0,
+        data_align: 0,
+        return_register: 0,
+        has_aug_data: false,
+        aug_data: ByteSpan { start: at, length: 0 },
+        fde_encoding: 0,
+        lsda_encoding: 255,
+        has_personality: false,
+        personality_encoding: 255,
+        personality: 0,
+        signal_frame: false,
+        instructions: ByteSpan { start: at, length: 0 },
     }
 }
 
 fn frame_empty_fde(at: int) -> FrameFde {
     FrameFde {
-        offset: at, end: at, length: 0, offset_size: 4, cie_pointer: 0, cie_offset: -1,
-        begin: 0, range: 0, has_lsda: false, lsda: 0,
+        offset: at,
+        end: at,
+        length: 0,
+        offset_size: 4,
+        cie_pointer: 0,
+        cie_offset: -1,
+        begin: 0,
+        range: 0,
+        has_lsda: false,
+        lsda: 0,
         instructions: ByteSpan { start: at, length: 0 },
     }
 }
@@ -116,9 +141,9 @@ fn frame_address_of(s: FrameSection, at: int) -> u64 {
 fn frame_sign_extend(raw: u64, width: int) -> u64 {
     if width >= 8 { return raw }
     let bits = (width * 8) as u64
-    let sign: u64 = (1 as u64) << (bits - 1)
+    let sign: u64 = 1 as u64 << bits - 1
     if raw & sign == 0 { return raw }
-    raw | !(((1 as u64) << bits) - 1)
+    raw | !((1 as u64 << bits) - 1)
 }
 
 /// Decode one LSB "DW_EH_PE" encoded pointer. Only the absolute and
@@ -159,7 +184,7 @@ pub fn frame_eh_pointer(
     if !apply { return value }
     let application = encoding & 112
     if application == 0 { return value }
-    if application == 16 { return ((value as wrapping[u64]) + (field as wrapping[u64])) as u64 }
+    if application == 16 { return (value as wrapping[u64] + field as wrapping[u64]) as u64 }
     dwarf_frame_unsupported_encoding
 }
 
@@ -195,7 +220,9 @@ pub fn frame_read_cie(data: List[byte], s: FrameSection, at: int) -> FrameCie ! 
     if !s.eh && cie.version == 4 {
         cie.address_size = uint_le(data, mut c, 1)? as int
         cie.segment_size = uint_le(data, mut c, 1)? as int
-        if cie.address_size != 4 && cie.address_size != 8 { return dwarf_frame_unsupported_address_size }
+        if cie.address_size != 4 && cie.address_size != 8 {
+            return dwarf_frame_unsupported_address_size
+        }
         if cie.segment_size != 0 { return dwarf_frame_unsupported_address_size }
     }
     let aug = copy cie.augmentation
@@ -250,7 +277,12 @@ pub fn frame_next(
     mut cie_cache: List[FrameCie],
 ) -> FrameEntry ! DwarfFrameError {
     let at = c.pos
-    var entry = FrameEntry { kind: frame_cie, offset: at, cie: frame_empty_cie(at), fde: frame_empty_fde(at) }
+    var entry = FrameEntry {
+        kind: frame_cie,
+        offset: at,
+        cie: frame_empty_cie(at),
+        fde: frame_empty_fde(at),
+    }
     var h = cursor(at, c.end, c.fuel)
     let (length, width) = frame_length(data, mut h)?
     if length == 0 && s.eh {
@@ -346,7 +378,12 @@ pub fn frame_instruction(
     let at = c.pos
     let code = uint_le(data, mut c, 1)? as int
     var insn = FrameInsn {
-        offset: at, op: code, reg: 0, reg2: 0, unsigned: 0, signed: 0,
+        offset: at,
+        op: code,
+        reg: 0,
+        reg2: 0,
+        unsigned: 0,
+        signed: 0,
         block: ByteSpan { start: at, length: 0 },
     }
     let high = code & 192
@@ -362,8 +399,7 @@ pub fn frame_instruction(
         }
         return insn
     }
-    if code == 0 || code == 10 || code == 11 {
-    } else if code == 1 {
+    if code == 0 || code == 10 || code == 11 {} else if code == 1 {
         insn.unsigned = uint_le(data, mut c, address_size)?
     } else if code == 2 {
         insn.unsigned = uint_le(data, mut c, 1)?

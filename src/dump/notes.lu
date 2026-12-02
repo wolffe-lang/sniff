@@ -26,8 +26,8 @@ fn note_type_text(data: List[byte], n: readers.CoreNote) -> str {
 }
 
 fn note_in_hex(data: List[byte], n: readers.CoreNote) -> bool {
-    (readers.core_owner_is(data, n, "LINUX") && n.kind == readers.nt_x86_xstate as u64) ||
-        (readers.core_owner_is(data, n, "GDB") && n.kind == readers.nt_gdb_tdesc as u64)
+    readers.core_owner_is(data, n, "LINUX") && n.kind == readers.nt_x86_xstate as u64 ||
+        readers.core_owner_is(data, n, "GDB") && n.kind == readers.nt_gdb_tdesc as u64
 }
 
 /// Render every note of a core, segment by segment.
@@ -37,7 +37,10 @@ pub fn dump_notes(mut o: Out, data: List[byte]) -> () ! DumpError {
     while s < core.note_segments.len {
         let seg = copy core.note_segments[s]
         line(mut o, "")
-        line(mut o, "Displaying notes found at file offset 0x{seg.offset:08x} with length 0x{seg.size:08x}:")
+        line(
+            mut o,
+            "Displaying notes found at file offset 0x{seg.offset:08x} with length 0x{seg.size:08x}:",
+        )
         line(mut o, "  Owner                Data size \tDescription")
         var i: int = 0
         while i < core.notes.len {

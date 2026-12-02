@@ -6,20 +6,14 @@
 use std.json
 
 /// Refusals of a body that frames but is not a message, each by name.
-pub error MessageError = {
-    not_utf8,
-    not_json,
-    not_object,
-    bad_seq,
-    bad_type,
-    no_command,
-    no_event,
-}
+pub error MessageError = {not_utf8, not_json, not_object, bad_seq, bad_type, no_command, no_event}
 
 /// A request: the client asks (or, in the protocol, an adapter asks its client; sniff never does).
 pub const kind_request: int = 0
+
 /// A response to a request, by its request_seq.
 pub const kind_response: int = 1
+
 /// An event: something happened that no request asked about.
 pub const kind_event: int = 2
 
@@ -37,7 +31,15 @@ pub struct Message {
 
 /// A message that is none: what a caller holds when decoding refused.
 pub fn no_message() -> Message {
-    Message { seq: 0, kind: -1, command: "", payload: json.null(), request_seq: 0, success: false, text: "" }
+    Message {
+        seq: 0,
+        kind: -1,
+        command: "",
+        payload: json.null(),
+        request_seq: 0,
+        success: false,
+        text: "",
+    }
 }
 
 fn member(v: json.Value, key: str) -> json.Value {

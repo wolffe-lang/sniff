@@ -43,7 +43,9 @@ fn frames() {
 
 fn checksums() {
     let good = remote.scan(b("$OK#9a"), 0) else { return }
-    assert(good.kind == remote.scan_packet && good.sum_ok && good.used == 6 && text(good.data) == "OK")
+    assert(
+        good.kind == remote.scan_packet && good.sum_ok && good.used == 6 && text(good.data) == "OK",
+    )
     let upper = remote.scan(b("$OK#9A"), 0) else { return }
     assert(upper.kind == remote.scan_packet && upper.sum_ok)
     let wrong = remote.scan(b("$OK#9b"), 0) else { return }
@@ -91,10 +93,26 @@ fn no_ack() {
 
 // Overview: `}` then the byte XOR 0x20; 0x7d travels as 0x7d 0x5d.
 fn escapes() {
-    let raw: List[byte] = [125 as byte, 93 as byte, 65 as byte, 125 as byte, 3 as byte, 125 as byte, 4 as byte, 125 as byte, 10 as byte]
+    let raw: List[byte] = [
+        125 as byte,
+        93 as byte,
+        65 as byte,
+        125 as byte,
+        3 as byte,
+        125 as byte,
+        4 as byte,
+        125 as byte,
+        10 as byte,
+    ]
     let d = remote.decode(raw, true) else { return }
     assert(d.len == 5)
-    assert(d[0] as int == 125 && d[1] as int == 65 && d[2] as int == 35 && d[3] as int == 36 && d[4] as int == 42)
+    assert(
+        d[0] as int == 125 &&
+            d[1] as int == 65 &&
+            d[2] as int == 35 &&
+            d[3] as int == 36 &&
+            d[4] as int == 42,
+    )
     let kept = remote.decode(b("a}}b"), false) else { return }
     assert(text(kept) == "a}}b")
     let tail: List[byte] = [65 as byte, 125 as byte]
@@ -144,7 +162,7 @@ fn hexes() {
     let big = remote.parse_hex(b("0000ffffffff80117633")) else { return }
     let hi: u64 = 4294967295
     let lo: u64 = 2148628019
-    assert(big == (hi << 32 | lo))
+    assert(big == hi << 32 | lo)
     assert(remote.hex_u64(big) == "ffffffff80117633")
     assert(remote.hex_u64(n) == "ff")
     let wide = remote.parse_hex(b("10000000000000000"))

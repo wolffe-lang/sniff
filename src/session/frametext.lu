@@ -33,7 +33,15 @@ fn source_line(mut s: Session, file: int, line: int) -> Val {
     if !s.src_ok[k] || line < 1 || line > s.src_lines[k].len {
         return val_fail("")
     }
-    Val { ok: true, why: s.src_lines[k][line - 1], ty: -1, bytes: [], addr: 0, has_addr: false, reg: -1 }
+    Val {
+        ok: true,
+        why: s.src_lines[k][line - 1],
+        ty: -1,
+        bytes: [],
+        addr: 0,
+        has_addr: false,
+        reg: -1,
+    }
 }
 
 fn pad2(n: int) -> str {
@@ -47,7 +55,7 @@ fn addr16(a: u64) -> str {
     var out = ""
     var i: int = 15
     while i >= 0 {
-        let d = ((a >> (4 * i as u64)) & 15) as int
+        let d = (a >> 4 * i as u64 & 15) as int
         let c = if d < 10 { 48 + d } else { 87 + d }
         let b: List[byte] = [c as byte]
         out = "{out}{str_from_utf8(b) else { "?" }}"
@@ -72,36 +80,73 @@ fn var_val(s: Session, fr: Frame, die: int) -> Val {
         let fd = s.prog.funcs[fr.func].die
         let fa = attr_at(s.prog, fd, 64)
         if fa >= 0 {
-            let fctx = EvalCtx { regs: copy fr.regs, frame_base: 0, has_frame_base: false, cfa: fr.cfa, has_cfa: fr.cfa_ok, base: s.base }
+            let fctx = EvalCtx {
+                regs: copy fr.regs,
+                frame_base: 0,
+                has_frame_base: false,
+                cfa: fr.cfa,
+                has_cfa: fr.cfa_ok,
+                base: s.base,
+            }
             let fl = expr_eval(s.prog.data, s.prog.info.attributes[fa].value.bytes, fctx, s)
-            if fl.kind == loc_register && fl.value < platform.arch_ncols() as u64 { fb = fr.regs[fl.value as int]; has_fb = true }
-            else if fl.kind == loc_memory || fl.kind == loc_value { fb = fl.value; has_fb = true }
+            if fl.kind == loc_register && fl.value < platform.arch_ncols() as u64 {
+                fb = fr.regs[fl.value as int]
+                has_fb = true
+            } else if fl.kind == loc_memory || fl.kind == loc_value {
+                fb = fl.value
+                has_fb = true
+            }
         }
     }
-    let ctx = EvalCtx { regs: copy fr.regs, frame_base: fb, has_frame_base: has_fb, cfa: fr.cfa, has_cfa: fr.cfa_ok, base: s.base }
+    let ctx = EvalCtx {
+        regs: copy fr.regs,
+        frame_base: fb,
+        has_frame_base: has_fb,
+        cfa: fr.cfa,
+        has_cfa: fr.cfa_ok,
+        base: s.base,
+    }
     let l = expr_eval(s.prog.data, lv.bytes, ctx, s)
     let size = ty_size(s.prog, ty)
     if l.kind == loc_refused { return val_fail("<{l.why}>") }
     if l.kind == loc_memory {
         let r = src_read(s, l.value, size)
         if !r.ok { return val_fail("<error: Cannot access memory at address 0x{l.value:x}>") }
-        return Val { ok: true, why: "", ty: ty, bytes: r.data, addr: l.value, has_addr: true, reg: -1 }
+        return Val {
+            ok: true,
+            why: "",
+            ty: ty,
+            bytes: r.data,
+            addr: l.value,
+            has_addr: true,
+            reg: -1,
+        }
     }
     if l.kind == loc_register {
-        if l.value >= platform.arch_ncols() as u64 { return val_fail("<register {l.value} unavailable>") }
+        if l.value >= platform.arch_ncols() as u64 {
+            return val_fail("<register {l.value} unavailable>")
+        }
         let v = fr.regs[l.value as int]
         var bytes: List[byte] = []
         var i = 0
         while i < size && i < 8 {
-            (mut bytes).push(((v >> (8 * i as u64)) & 255) as int as byte)
+            (mut bytes).push((v >> 8 * i as u64 & 255) as int as byte)
             i += 1
         }
-        return Val { ok: true, why: "", ty: ty, bytes: bytes, addr: 0, has_addr: false, reg: l.value as int }
+        return Val {
+            ok: true,
+            why: "",
+            ty: ty,
+            bytes: bytes,
+            addr: 0,
+            has_addr: false,
+            reg: l.value as int,
+        }
     }
     var bytes: List[byte] = []
     var i = 0
     while i < size && i < 8 {
-        (mut bytes).push(((l.value >> (8 * i as u64)) & 255) as int as byte)
+        (mut bytes).push((l.value >> 8 * i as u64 & 255) as int as byte)
         i += 1
     }
     Val { ok: true, why: "", ty: ty, bytes: bytes, addr: 0, has_addr: false, reg: -1 }
@@ -120,7 +165,9 @@ fn children_with_tag(p: Prog, die: int, tag: u64) -> List[int] {
     var e = die + 1
     let d = p.info.entries[die].depth
     while e < p.info.entries.len && p.info.entries[e].depth > d {
-        if !p.info.entries[e].is_null && p.info.entries[e].depth == d + 1 && p.info.entries[e].tag == tag {
+        if !p.info.entries[e].is_null &&
+            p.info.entries[e].depth == d + 1 &&
+            p.info.entries[e].tag == tag {
             (mut out).push(e)
         }
         e += 1
@@ -158,9 +205,13 @@ fn frame_arg_list(s: Session, fr: Frame) -> List[str] {
             let v = var_val(s, fr, pd)
             if v.ok {
                 var sym = ""
-                if v.ty == ty_codep { sym = symbolize(s, as_u64(v.bytes)) } else {
+                if v.ty == ty_codep {
+                    sym = symbolize(s, as_u64(v.bytes))
+                } else {
                     let (k, _) = num_class(s, v.ty)
-                    if k == 5 && !is_char_pointer(s, v.ty) { sym = data_symbolize(s, as_u64(v.bytes)) }
+                    if k == 5 && !is_char_pointer(s, v.ty) {
+                        sym = data_symbolize(s, as_u64(v.bytes))
+                    }
                 }
                 if sym.len() > 0 { text = "{text} {sym}" }
             }
@@ -207,7 +258,9 @@ fn solib_of(s: Session, pc: u64) -> str {
         if cols.len < 6 { continue }
         let range = cols[0].split("-")
         if range.len < 2 { continue }
-        if parse_hex(range[0]) <= pc && pc < parse_hex(range[1]) && cols[5].starts_with("/") { return solib_name(s, cols[5]) }
+        if parse_hex(range[0]) <= pc && pc < parse_hex(range[1]) && cols[5].starts_with("/") {
+            return solib_name(s, cols[5])
+        }
     }
     ""
 }
@@ -215,10 +268,14 @@ fn solib_of(s: Session, pc: u64) -> str {
 /// The name gdb gives a mapped library file: the dynamic linker under the name the program gives it, a
 /// library under /usr/lib by the /lib path the dynamic linker found it at.
 fn solib_name(s: Session, file: str) -> str {
-    if s.prog.interp_path.len() > 0 && path_base_name(file) == path_base_name(s.prog.interp_path) { return s.prog.interp_path }
+    if s.prog.interp_path.len() > 0 && path_base_name(file) == path_base_name(s.prog.interp_path) {
+        return s.prog.interp_path
+    }
     if file.starts_with("/usr/lib/") { return "/lib/{str_from(file, 9)}" }
     file
 }
 
 /// "[0x... in ]func (args) at file:line" for frame `level`; force_pc forces the address.
-fn frame_line(s: Session, level: int, force_pc: bool) -> str { frame_text(frame_view(s, level, force_pc)) }
+fn frame_line(s: Session, level: int, force_pc: bool) -> str {
+    frame_text(frame_view(s, level, force_pc))
+}

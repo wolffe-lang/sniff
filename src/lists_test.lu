@@ -1,4 +1,5 @@
 //! member: false
+
 use readers
 
 fn lists_bytes(values: List[int]) -> List[byte] {
@@ -12,7 +13,14 @@ fn lists_dwarf5() {
     let data = lists_bytes([4, 16, 32, 1, 85, 3, 2, 8, 1, 48, 6, 0, 16, 0, 0, 0, 0, 0, 0, 0])
     var c = readers.cursor(0, data.len, 1000)
     let a = readers.dwarf_loclist_entry(data, mut c, 8) else { assert(false); return }
-    assert(a.kind == 4 && a.value1 == 16 && a.value2 == 32 && a.has_expr && a.expr.start == 4 && a.expr.length == 1)
+    assert(
+        a.kind == 4 &&
+            a.value1 == 16 &&
+            a.value2 == 32 &&
+            a.has_expr &&
+            a.expr.start == 4 &&
+            a.expr.length == 1,
+    )
     let b = readers.dwarf_loclist_entry(data, mut c, 8) else { assert(false); return }
     assert(b.kind == 3 && b.value1 == 2 && b.value2 == 8 && b.expr.length == 1)
     let base = readers.dwarf_loclist_entry(data, mut c, 8) else { assert(false); return }
@@ -43,7 +51,12 @@ fn lists_dwarf4() {
     let base = readers.dwarf_loc4_entry(data, mut c, 8) else { assert(false); return }
     assert(base.kind == readers.dwarf_list4_base && base.value2 == 4096 && !base.has_expr)
     let pair = readers.dwarf_loc4_entry(data, mut c, 8) else { assert(false); return }
-    assert(pair.kind == readers.dwarf_list4_pair && pair.value1 == 1 && pair.value2 == 2 && pair.expr.length == 1)
+    assert(
+        pair.kind == readers.dwarf_list4_pair &&
+            pair.value1 == 1 &&
+            pair.value2 == 2 &&
+            pair.expr.length == 1,
+    )
     let end = readers.dwarf_loc4_entry(data, mut c, 8) else { assert(false); return }
     assert(end.kind == readers.dwarf_list4_end && c.pos == data.len)
     // A four-byte address width keeps its own all-ones base marker.

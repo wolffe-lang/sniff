@@ -1,4 +1,5 @@
 //! member: false
+
 // Plain remote thread IDs and selection, from the GDB manual's thread-list and qC packets.
 use remote
 
@@ -31,7 +32,9 @@ fn main() {
         (mut many).push(remote.hex_u64((i + 1) as u64))
         i += 1
     }
-    let (at_cap, last) = remote.thread_ids(many, remote.hex_u64(remote.thread_cap as u64)) else { return }
+    let (at_cap, last) = remote.thread_ids(many, remote.hex_u64(remote.thread_cap as u64)) else {
+        return
+    }
     assert(at_cap.len == remote.thread_cap && last == remote.thread_cap - 1)
     (mut many).push(remote.hex_u64((remote.thread_cap + 1) as u64))
     let over = remote.thread_ids(many, "1")

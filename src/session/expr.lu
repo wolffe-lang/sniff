@@ -1,14 +1,17 @@
+use platform
 // A DWARF 5 location/CFA expression machine (section 2.5): the operations
 // that gcc, clang and wolf emit for locals, frame bases and call frame
 // expressions. Anything else is refused by name in `why`.
 
 use readers
-use platform
 
 /// Result classes of a location description.
 const loc_memory: int = 1
+
 const loc_register: int = 2
+
 const loc_value: int = 3
+
 const loc_refused: int = 4
 
 /// A computed location. For loc_memory, value is the address; for
@@ -46,7 +49,7 @@ fn read_u64(s: Session, addr: u64) -> u64 ! {unreadable} {
     var v: u64 = 0
     var i = 0
     while i < 8 {
-        v = v | ((r.data[i] as int as u64) << (8 * i as u64))
+        v = v | r.data[i] as int as u64 << 8 * i as u64
         i += 1
     }
     v
@@ -60,7 +63,9 @@ fn expr_eval(data: List[byte], span: readers.ByteSpan, ctx: EvalCtx, s: Session)
     var is_value = false
     var reg_no: u64 = 0
     while c.pos < c.end {
-        let op = readers.uint_le(data, mut c, 1) else { return refused("truncated expression") } as int
+        let op = readers.uint_le(data, mut c, 1) else {
+            return refused("truncated expression")
+        } as int
         if op >= 48 && op <= 79 {
             (mut stack).push((op - 48) as u64)
         } else if op >= 80 && op <= 111 {
@@ -68,7 +73,7 @@ fn expr_eval(data: List[byte], span: readers.ByteSpan, ctx: EvalCtx, s: Session)
             reg_no = (op - 80) as u64
         } else if op >= 112 && op <= 143 {
             let off = readers.sleb64(data, mut c) else { return refused("bad breg") }
-            let r = (op - 112)
+            let r = op - 112
             if r >= platform.arch_ncols() { return refused("breg out of range") }
             (mut stack).push(add_i(ctx.regs[r], off))
         } else if op == 3 {
@@ -154,7 +159,7 @@ fn expr_eval(data: List[byte], span: readers.ByteSpan, ctx: EvalCtx, s: Session)
             var v: u64 = 0
             var i = 0
             while i < n as int {
-                v = v | ((r.data[i] as int as u64) << (8 * i as u64))
+                v = v | r.data[i] as int as u64 << 8 * i as u64
                 i += 1
             }
             stack[stack.len - 1] = v

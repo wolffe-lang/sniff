@@ -7,6 +7,7 @@ use readers
 use remote
 
 const st_none: int = 0
+
 const st_stopped: int = 1
 
 /// One breakpoint (a single location; gdb's multi-location case is a list of these).
@@ -40,14 +41,22 @@ struct Event {
 }
 
 const ev_exited: int = 1
+
 const ev_signaled: int = 2
+
 const ev_breakpoint: int = 3
+
 const ev_signal: int = 4
+
 const ev_stepped: int = 5
+
 const ev_lost: int = 6
+
 const ev_error: int = 7
+
 /// A watch's slot fired and it has something to report (bp is the watch's index).
 const ev_watch: int = 8
+
 /// A watch's frame returned; the deletion and the stop are already reported.
 const ev_scope: int = 9
 
@@ -190,22 +199,83 @@ fn flush_out(mut s: Session) {
         s.out = []
         return
     }
-    fs_write_chunk(1, s.out) else |_| { }
+    fs_write_chunk(1, s.out) else |_| {}
     s.out = []
 }
 
 /// A session over a loaded program.
 fn session_new(take p: Prog) -> Session {
     Session {
-        prog: p, target: platform.target_none(), inferior: platform.target_none(), thr: [], thr_cur: 0, thr_next: 1,
-        thr_multi: false, thr_prev: 0, early: [], sig_stop: sig_default_stop(), sig_print: sig_default_print(),
-        sig_pass: sig_default_pass(), signal_given: false, attached: false, alive: false, base: 0, args: [], env_exact: false, env_list: [], out: [],
-        script: "", lineno: 0, bps: [], bp_next: 1, pending_signal: 0, cfi: [], libs: [], frames: [], frames_ok: false, sel: 0, src_file: [], src_lines: [], src_ok: [], hist: [], errmsg: "", tty: false, quit: false,
-        watches: [], watch_armed: false, disps: [], disp_next: 1,
-        lst_file: -1, lst_first: 0, lst_last: 0, lst_at_end: false, lst_solitary: 0, src_warned: [],
-        repeat: "", x_ok: false, x_next: 0, x_count: 1, x_fmt: "x", x_size: 4,
-        core_on: false, core_macho: false, core_path: "", core_data: [], core: core_none(), core_thr: [], core_maps: [], core_map_file: [],
-        core_files: [], remote_on: false, rt: [], rt_regs: [], rt_regs_ok: false, rt_signalled: false,
-        rt_points: [], rt_point_addrs: [], rt_point_lens: [], adapter: adapter_off(),
+        prog: p,
+        target: platform.target_none(),
+        inferior: platform.target_none(),
+        thr: [],
+        thr_cur: 0,
+        thr_next: 1,
+        thr_multi: false,
+        thr_prev: 0,
+        early: [],
+        sig_stop: sig_default_stop(),
+        sig_print: sig_default_print(),
+        sig_pass: sig_default_pass(),
+        signal_given: false,
+        attached: false,
+        alive: false,
+        base: 0,
+        args: [],
+        env_exact: false,
+        env_list: [],
+        out: [],
+        script: "",
+        lineno: 0,
+        bps: [],
+        bp_next: 1,
+        pending_signal: 0,
+        cfi: [],
+        libs: [],
+        frames: [],
+        frames_ok: false,
+        sel: 0,
+        src_file: [],
+        src_lines: [],
+        src_ok: [],
+        hist: [],
+        errmsg: "",
+        tty: false,
+        quit: false,
+        watches: [],
+        watch_armed: false,
+        disps: [],
+        disp_next: 1,
+        lst_file: -1,
+        lst_first: 0,
+        lst_last: 0,
+        lst_at_end: false,
+        lst_solitary: 0,
+        src_warned: [],
+        repeat: "",
+        x_ok: false,
+        x_next: 0,
+        x_count: 1,
+        x_fmt: "x",
+        x_size: 4,
+        core_on: false,
+        core_macho: false,
+        core_path: "",
+        core_data: [],
+        core: core_none(),
+        core_thr: [],
+        core_maps: [],
+        core_map_file: [],
+        core_files: [],
+        remote_on: false,
+        rt: [],
+        rt_regs: [],
+        rt_regs_ok: false,
+        rt_signalled: false,
+        rt_points: [],
+        rt_point_addrs: [],
+        rt_point_lens: [],
+        adapter: adapter_off(),
     }
 }

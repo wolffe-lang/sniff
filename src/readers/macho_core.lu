@@ -29,82 +29,117 @@ pub error MachCoreError = {
 // mach-o/loader.h, by tools/abi-probe-macos.c
 /// MH_MAGIC_64: a 64-bit Mach-O in the host's byte order.
 pub const macho_core_mh_magic_64: int = 4277009103
+
 /// MH_CORE: the file type of a core.
 pub const macho_core_mh_core: int = 4
+
 /// CPU_TYPE_ARM64.
 pub const macho_core_cpu_type_arm64: int = 16777228
+
 /// sizeof(struct mach_header_64): the load commands start here.
 pub const macho_core_header_size: int = 32
+
 /// offsetof(struct mach_header_64, cputype).
 pub const macho_core_header_cputype: int = 4
+
 /// offsetof(struct mach_header_64, cpusubtype).
 pub const macho_core_header_cpusubtype: int = 8
+
 /// offsetof(struct mach_header_64, filetype).
 pub const macho_core_header_filetype: int = 12
+
 /// offsetof(struct mach_header_64, ncmds).
 pub const macho_core_header_ncmds: int = 16
+
 /// offsetof(struct mach_header_64, sizeofcmds).
 pub const macho_core_header_sizeofcmds: int = 20
+
 /// LC_SEGMENT_64.
 pub const macho_core_lc_segment_64: int = 25
+
 /// LC_THREAD.
 pub const macho_core_lc_thread: int = 4
+
 /// LC_NOTE.
 pub const macho_core_lc_note: int = 49
+
 /// sizeof(struct segment_command_64).
 pub const macho_core_segment_size: int = 72
+
 /// offsetof(struct segment_command_64, vmaddr).
 pub const macho_core_segment_vmaddr: int = 24
+
 /// offsetof(struct segment_command_64, vmsize).
 pub const macho_core_segment_vmsize: int = 32
+
 /// offsetof(struct segment_command_64, fileoff).
 pub const macho_core_segment_fileoff: int = 40
+
 /// offsetof(struct segment_command_64, filesize).
 pub const macho_core_segment_filesize: int = 48
+
 /// offsetof(struct segment_command_64, initprot).
 pub const macho_core_segment_initprot: int = 60
+
 /// sizeof(struct note_command).
 pub const macho_core_note_size: int = 40
+
 /// offsetof(struct note_command, data_owner).
 pub const macho_core_note_owner: int = 8
+
 /// sizeof data_owner.
 pub const macho_core_note_owner_size: int = 16
+
 /// offsetof(struct note_command, offset): the payload's file offset.
 pub const macho_core_note_offset: int = 24
+
 /// offsetof(struct note_command, size): the payload's size.
 pub const macho_core_note_payload_size: int = 32
 
 // mach/arm/thread_status.h, by tools/abi-probe-macos.c
 /// ARM_THREAD_STATE64: the general registers.
 pub const macho_core_thread_state64: int = 6
+
 /// ARM_THREAD_STATE64_COUNT, in 32-bit words.
 pub const macho_core_thread_state64_count: int = 68
+
 /// ARM_EXCEPTION_STATE64: the fault address, the exception syndrome and the exception.
 pub const macho_core_exception_state64: int = 7
+
 /// ARM_EXCEPTION_STATE64_COUNT, in 32-bit words.
 pub const macho_core_exception_state64_count: int = 4
+
 /// offsetof(arm_thread_state64_t, __fp): x29, after x0-x28.
 pub const macho_core_state_fp: int = 232
+
 /// offsetof(arm_thread_state64_t, __lr).
 pub const macho_core_state_lr: int = 240
+
 /// offsetof(arm_thread_state64_t, __sp).
 pub const macho_core_state_sp: int = 248
+
 /// offsetof(arm_thread_state64_t, __pc).
 pub const macho_core_state_pc: int = 256
+
 /// offsetof(arm_thread_state64_t, __cpsr) (4 bytes).
 pub const macho_core_state_cpsr: int = 264
+
 /// offsetof(arm_exception_state64_t, __far).
 pub const macho_core_exception_far: int = 0
+
 /// offsetof(arm_exception_state64_t, __esr) (4 bytes).
 pub const macho_core_exception_esr: int = 8
+
 /// offsetof(arm_exception_state64_t, __exception) (4 bytes).
 pub const macho_core_exception_exception: int = 12
 
 // the derived layouts (above), not in any SDK header
 /// The `all image infos` header: version, count, entries' offset, entry size, reserved.
 pub const macho_core_images_header: int = 24
+
 /// One `all image infos` entry.
 pub const macho_core_image_entry: int = 48
+
 /// One entry of an image's segment list.
 pub const macho_core_image_segment_entry: int = 32
 
@@ -251,7 +286,9 @@ fn mc_thread(
         let words = k + 8
         if count * 4 > (end - words) as u64 { return macho_core_invalid_thread }
         if flavour == macho_core_thread_state64 as u64 {
-            if count != macho_core_thread_state64_count as u64 || t.regs.len > 0 { return macho_core_invalid_thread }
+            if count != macho_core_thread_state64_count as u64 || t.regs.len > 0 {
+                return macho_core_invalid_thread
+            }
             var r: int = 0
             while r < 33 {
                 let v = mc_uint(data, mut c, words + 8 * r, 8)?
@@ -261,7 +298,9 @@ fn mc_thread(
             let cpsr = mc_uint(data, mut c, words + macho_core_state_cpsr, 4)?
             (mut t.regs).push(cpsr)
         } else if flavour == macho_core_exception_state64 as u64 {
-            if count != macho_core_exception_state64_count as u64 { return macho_core_invalid_thread }
+            if count != macho_core_exception_state64_count as u64 {
+                return macho_core_invalid_thread
+            }
             t.far = mc_uint(data, mut c, words + macho_core_exception_far, 8)?
             t.esr = mc_uint(data, mut c, words + macho_core_exception_esr, 4)?
             t.exception = mc_uint(data, mut c, words + macho_core_exception_exception, 4)?
@@ -288,7 +327,9 @@ fn mc_images(
     let count = mc_uint(data, mut c, at + 4, 4)?
     let entries = mc_uint(data, mut c, at + 8, 8)?
     let entry_size = mc_uint(data, mut c, at + 16, 4)?
-    if version != 1 || entry_size != macho_core_image_entry as u64 { return macho_core_invalid_note }
+    if version != 1 || entry_size != macho_core_image_entry as u64 {
+        return macho_core_invalid_note
+    }
     if count > caps.images as u64 { return macho_core_resource_limit }
     if !mc_inside(entries, count * entry_size, lo, hi) { return macho_core_invalid_note }
     var out: List[MachCoreImage] = []
@@ -310,7 +351,9 @@ fn mc_images(
         }
         if path_at + len as u64 >= hi { return macho_core_invalid_note }
         if nsegs > caps.image_segments as u64 { return macho_core_resource_limit }
-        if !mc_inside(segs_at, nsegs * macho_core_image_segment_entry as u64, lo, hi) { return macho_core_invalid_note }
+        if !mc_inside(segs_at, nsegs * macho_core_image_segment_entry as u64, lo, hi) {
+            return macho_core_invalid_note
+        }
         var segs: List[MachCoreImageSegment] = []
         var k: int = 0
         while k < nsegs as int {
@@ -344,16 +387,27 @@ pub fn macho_core_read(data: List[byte], caps: MachCoreCaps) -> MachCoreFile ! M
     let cpu = mc_uint(data, mut c, macho_core_header_cputype, 4)?
     let subtype = mc_uint(data, mut c, macho_core_header_cpusubtype, 4)?
     // arm64e programs sign their pointers: a new measurement before this reader accepts their cores
-    if cpu != macho_core_cpu_type_arm64 as u64 || subtype & 16777215 > 1 { return macho_core_unsupported_cpu }
+    if cpu != macho_core_cpu_type_arm64 as u64 || subtype & 16777215 > 1 {
+        return macho_core_unsupported_cpu
+    }
     let filetype = mc_uint(data, mut c, macho_core_header_filetype, 4)?
     if filetype != macho_core_mh_core as u64 { return macho_core_not_core }
     let ncmds = mc_uint(data, mut c, macho_core_header_ncmds, 4)?
     let sizeofcmds = mc_uint(data, mut c, macho_core_header_sizeofcmds, 4)?
-    if ncmds > caps.commands as u64 || sizeofcmds > caps.commands_bytes as u64 { return macho_core_resource_limit }
+    if ncmds > caps.commands as u64 || sizeofcmds > caps.commands_bytes as u64 {
+        return macho_core_resource_limit
+    }
     if sizeofcmds > (data.len - macho_core_header_size) as u64 { return macho_core_truncated }
     let end = macho_core_header_size + sizeofcmds as int
     let bound = data.len as u64
-    var core = MachCoreFile { segments: [], threads: [], notes: [], images: [], low_bits: 0, high_bits: 0 }
+    var core = MachCoreFile {
+        segments: [],
+        threads: [],
+        notes: [],
+        images: [],
+        low_bits: 0,
+        high_bits: 0,
+    }
     var at: int = macho_core_header_size
     var i: int = 0
     while i < ncmds as int {
@@ -361,7 +415,9 @@ pub fn macho_core_read(data: List[byte], caps: MachCoreCaps) -> MachCoreFile ! M
         if end - at < 8 { return macho_core_invalid_command }
         let cmd = mc_uint(data, mut c, at, 4)?
         let size = mc_uint(data, mut c, at + 4, 4)?
-        if size < 8 || size % 4 != 0 || size > (end - at) as u64 { return macho_core_invalid_command }
+        if size < 8 || size % 4 != 0 || size > (end - at) as u64 {
+            return macho_core_invalid_command
+        }
         if cmd == macho_core_lc_segment_64 as u64 {
             if size < macho_core_segment_size as u64 { return macho_core_invalid_command }
             let vmaddr = mc_uint(data, mut c, at + macho_core_segment_vmaddr, 8)?
@@ -369,7 +425,9 @@ pub fn macho_core_read(data: List[byte], caps: MachCoreCaps) -> MachCoreFile ! M
             let fileoff = mc_uint(data, mut c, at + macho_core_segment_fileoff, 8)?
             let filesize = mc_uint(data, mut c, at + macho_core_segment_filesize, 8)?
             let initprot = mc_uint(data, mut c, at + macho_core_segment_initprot, 4)?
-            if !mc_inside(fileoff, filesize, 0, bound) || filesize > vmsize { return macho_core_invalid_segment }
+            if !mc_inside(fileoff, filesize, 0, bound) || filesize > vmsize {
+                return macho_core_invalid_segment
+            }
             if vmsize > 18446744073709551615 - vmaddr { return macho_core_invalid_segment }
             if core.segments.len >= caps.segments { return macho_core_resource_limit }
             (mut core.segments).push(MachCoreSegment {
@@ -421,7 +479,9 @@ pub fn macho_core_segment_of(core: MachCoreFile, addr: u64, n: u64) -> int {
     var i: int = 0
     while i < core.segments.len {
         let s = copy core.segments[i]
-        if addr >= s.vmaddr && addr - s.vmaddr < s.filesize && n <= s.filesize - (addr - s.vmaddr) { return i }
+        if addr >= s.vmaddr && addr - s.vmaddr < s.filesize && n <= s.filesize - (addr - s.vmaddr) {
+            return i
+        }
         i += 1
     }
     -1

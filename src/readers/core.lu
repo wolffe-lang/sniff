@@ -25,44 +25,62 @@ pub error CoreError = {
 // struct elf_prstatus, struct elf_prpsinfo and elf_fpregset_t, by offsetof (tools/abi-probe.c)
 /// sizeof(struct elf_prstatus): an NT_PRSTATUS descriptor at least this long (tools/abi-probe.c).
 pub const core_prstatus_size: int = 336
+
 /// offsetof(struct elf_prstatus, pr_cursig): the signal the thread stopped with (2 bytes).
 pub const core_prstatus_cursig: int = 12
+
 /// offsetof(struct elf_prstatus, pr_pid): the thread's id (4 bytes).
 pub const core_prstatus_pid: int = 32
+
 /// offsetof(struct elf_prstatus, pr_reg): the registers, in user_regs_struct's order.
 pub const core_prstatus_reg: int = 112
+
 /// sizeof pr_reg: 27 eight-byte words.
 pub const core_prstatus_reg_size: int = 216
+
 /// sizeof(struct elf_prpsinfo): an NT_PRPSINFO descriptor at least this long.
 pub const core_prpsinfo_size: int = 136
+
 /// offsetof(struct elf_prpsinfo, pr_pid) (4 bytes).
 pub const core_prpsinfo_pid: int = 24
+
 /// offsetof(struct elf_prpsinfo, pr_fname): the program's name.
 pub const core_prpsinfo_fname: int = 40
+
 /// sizeof pr_fname.
 pub const core_prpsinfo_fname_size: int = 16
+
 /// offsetof(struct elf_prpsinfo, pr_psargs): the program and its arguments.
 pub const core_prpsinfo_psargs: int = 56
+
 /// sizeof pr_psargs.
 pub const core_prpsinfo_psargs_size: int = 80
+
 /// sizeof(elf_fpregset_t): the NT_FPREGSET descriptor.
 pub const core_fpregset_size: int = 512
 
 // note types (owner CORE unless named)
 /// NT_PRSTATUS: one thread's status and registers.
 pub const nt_prstatus: int = 1
+
 /// NT_FPREGSET: one thread's floating-point registers.
 pub const nt_fpregset: int = 2
+
 /// NT_PRPSINFO: the process.
 pub const nt_prpsinfo: int = 3
+
 /// NT_AUXV: the auxiliary vector.
 pub const nt_auxv: int = 6
+
 /// NT_SIGINFO: one thread's siginfo_t.
 pub const nt_siginfo: int = 1397311305
+
 /// NT_FILE: the mapped files.
 pub const nt_file: int = 1179208773
+
 /// NT_X86_XSTATE (owner LINUX): one thread's XSAVE area.
 pub const nt_x86_xstate: int = 514
+
 /// NT_GDB_TDESC (owner GDB): gdb's target description.
 pub const nt_gdb_tdesc: int = 4278190080
 
@@ -199,8 +217,15 @@ fn core_walk_notes(
 
 /// Read an ELF64 little-endian x86-64 ET_CORE: its PT_LOAD segments and the notes of its PT_NOTEs. Caps are the
 /// caller's, also bounded by 65536 segments and 65536 notes; work counts each program header and each note.
-pub fn core_read(data: List[byte], max_segments: int, max_notes: int, work: int) -> CoreFile ! CoreError {
-    if max_segments < 0 || max_notes < 0 || work < 0 || work > 100000000 { return core_resource_limit }
+pub fn core_read(
+    data: List[byte],
+    max_segments: int,
+    max_notes: int,
+    work: int,
+) -> CoreFile ! CoreError {
+    if max_segments < 0 || max_notes < 0 || work < 0 || work > 100000000 {
+        return core_resource_limit
+    }
     if data.len < 16 { return core_truncated }
     var c = cursor(0, data.len, work)
     let magic = core_uint(data, mut c, 0, 4)?
@@ -246,13 +271,36 @@ pub fn core_read(data: List[byte], max_segments: int, max_notes: int, work: int)
             let bound = data.len as u64
             if offset > bound || filesz > bound - offset { return core_invalid_segment }
             if kind == 1 {
-                if filesz > memsz || memsz > 18446744073709551615 - vaddr { return core_invalid_segment }
-                if segments.len >= max_segments || segments.len >= 65536 { return core_resource_limit }
-                (mut segments).push(CoreSegment { vaddr: vaddr, memsz: memsz, offset: offset, filesz: filesz, flags: flags })
+                if filesz > memsz || memsz > 18446744073709551615 - vaddr {
+                    return core_invalid_segment
+                }
+                if segments.len >= max_segments || segments.len >= 65536 {
+                    return core_resource_limit
+                }
+                (mut segments).push(CoreSegment {
+                    vaddr: vaddr,
+                    memsz: memsz,
+                    offset: offset,
+                    filesz: filesz,
+                    flags: flags,
+                })
             } else {
                 let align = core_note_align(p_align)?
-                (mut note_segments).push(CoreNoteSegment { offset: offset, size: filesz, align: align })
-                core_walk_notes(data, mut c, offset as int, filesz, align, note_segments.len - 1, max_notes, mut notes)?
+                (mut note_segments).push(CoreNoteSegment {
+                    offset: offset,
+                    size: filesz,
+                    align: align,
+                })
+                core_walk_notes(
+                    data,
+                    mut c,
+                    offset as int,
+                    filesz,
+                    align,
+                    note_segments.len - 1,
+                    max_notes,
+                    mut notes,
+                )?
             }
         }
         i += 1
@@ -277,7 +325,7 @@ fn desc_uint(data: List[byte], n: CoreNote, at: int, width: int) -> u64 {
     var v: u64 = 0
     var i: int = 0
     while i < width {
-        v = v | ((data[n.desc.start + at + i] as int as u64) << (8 * i) as u64)
+        v = v | data[n.desc.start + at + i] as int as u64 << (8 * i) as u64
         i += 1
     }
     v
@@ -318,7 +366,10 @@ pub fn core_threads(data: List[byte], core: CoreFile) -> List[CoreThread] ! Core
             })
         } else if n.kind == nt_fpregset as u64 && core_owner_is(data, n, "CORE") && out.len > 0 {
             if n.desc.length >= core_fpregset_size && out[out.len - 1].fpregs.length == 0 {
-                out[out.len - 1].fpregs = ByteSpan { start: n.desc.start, length: core_fpregset_size }
+                out[out.len - 1].fpregs = ByteSpan {
+                    start: n.desc.start,
+                    length: core_fpregset_size,
+                }
             }
         }
         i += 1
@@ -366,7 +417,12 @@ pub fn core_auxv(data: List[byte], core: CoreFile, key: u64) -> u64 {
 
 /// NT_FILE's mapped files: count, page size, count (start, end, offset in pages) triples, then count names. The
 /// offsets are returned in bytes. None when the core has no NT_FILE.
-pub fn core_files(data: List[byte], core: CoreFile, max_entries: int, work: int) -> List[CoreMapped] ! CoreError {
+pub fn core_files(
+    data: List[byte],
+    core: CoreFile,
+    max_entries: int,
+    work: int,
+) -> List[CoreMapped] ! CoreError {
     var out: List[CoreMapped] = []
     var c = cursor(0, data.len, work)
     var i: int = 0
@@ -386,9 +442,12 @@ pub fn core_files(data: List[byte], core: CoreFile, max_entries: int, work: int)
                 let end = desc_uint(data, n, 24 + 24 * k, 8)
                 let pages = desc_uint(data, n, 32 + 24 * k, 8)
                 if end < start { return core_invalid_file_note }
-                if page != 0 && pages > 18446744073709551615 / page { return core_invalid_file_note }
+                if page != 0 && pages > 18446744073709551615 / page {
+                    return core_invalid_file_note
+                }
                 var len: int = 0
-                while name_at + len < n.desc.length && data[n.desc.start + name_at + len] as int != 0 {
+                while name_at + len < n.desc.length &&
+                    data[n.desc.start + name_at + len] as int != 0 {
                     core_charge(mut c)?
                     len += 1
                 }
@@ -414,7 +473,9 @@ pub fn core_segment_of(core: CoreFile, addr: u64, n: u64) -> int {
     var i: int = 0
     while i < core.segments.len {
         let s = copy core.segments[i]
-        if addr >= s.vaddr && addr - s.vaddr < s.filesz && n <= s.filesz - (addr - s.vaddr) { return i }
+        if addr >= s.vaddr && addr - s.vaddr < s.filesz && n <= s.filesz - (addr - s.vaddr) {
+            return i
+        }
         i += 1
     }
     -1

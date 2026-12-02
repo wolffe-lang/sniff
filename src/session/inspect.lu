@@ -7,7 +7,7 @@ fn bytes_of(v: u64, n: int) -> List[byte] {
     var out: List[byte] = []
     var i = 0
     while i < n {
-        (mut out).push(((v >> (8 * i as u64)) & 255) as int as byte)
+        (mut out).push((v >> 8 * i as u64 & 255) as int as byte)
         i += 1
     }
     out
@@ -21,7 +21,7 @@ fn as_u64(b: List[byte]) -> u64 {
     var v: u64 = 0
     var i = 0
     while i < 8 && i < b.len {
-        v = v | ((b[i] as int as u64) << (8 * i as u64))
+        v = v | b[i] as int as u64 << 8 * i as u64
         i += 1
     }
     v
@@ -32,7 +32,7 @@ fn signed_of(s: Session, v: Val) -> i64 {
     let raw = as_u64(v.bytes)
     if size >= 8 || size <= 0 { return platform.bits_i64(raw) }
     let bits = (size * 8) as u64
-    if raw & ((1 as u64) << (bits - 1)) != 0 { return platform.bits_i64(raw | !(((1 as u64) << bits) - 1)) }
+    if raw & 1 as u64 << bits - 1 != 0 { return platform.bits_i64(raw | !((1 as u64 << bits) - 1)) }
     platform.bits_i64(raw)
 }
 
@@ -84,13 +84,15 @@ fn reg_value(s: Session, name: str) -> Val {
         if slot == platform.reg_rbp { v = s.frames[s.sel].regs[6] }
     }
     if name == "pc" || name == "rip" { return int_val(v, ty_codep) }
-    if name == "sp" || name == "rsp" || name == "fp" || name == "rbp" { return int_val(v, ty_voidp) }
-    if name == "eflags" || slot >= platform.reg_cs && slot != platform.reg_fs_base && slot != platform.reg_gs_base {
+    if name == "sp" || name == "rsp" || name == "fp" || name == "rbp" {
+        return int_val(v, ty_voidp)
+    }
+    if name == "eflags" ||
+        slot >= platform.reg_cs && slot != platform.reg_fs_base && slot != platform.reg_gs_base {
         return int_val(v, ty_int)
     }
     int_val(v, ty_long)
 }
-
 
 /// Slot of an arm64 register by gdb's name: x0-x30, sp, pc, cpsr; fp and lr are x29 and x30.
 #[cfg(target = "aarch64-apple-darwin")]
@@ -109,7 +111,7 @@ fn reg_slot(name: str) -> int {
             if c < 48 || c > 57 { return 0 - 1 }
             v = v * 10 + (c - 48)
         }
-        if v <= 30 && ("{v}" == digits) { return v }
+        if v <= 30 && "{v}" == digits { return v }
     }
     0 - 1
 }
@@ -192,7 +194,7 @@ fn text_with_format(s: Session, v: Val, fmt: str, top: bool) -> str {
     let raw = as_u64(v.bytes)
     let size = ty_size(s.prog, v.ty)
     var u = raw
-    if size > 0 && size < 8 { u = raw & (((1 as u64) << (8 * size as u64)) - 1) }
+    if size > 0 && size < 8 { u = raw & (1 as u64 << 8 * size as u64) - 1 }
     if fmt == "x" { return "0x{u:x}" }
     if fmt == "d" { return "{signed_of(s, v)}" }
     if fmt == "u" { return "{u}" }
@@ -333,9 +335,19 @@ fn cmd_x(mut s: Session, rest: str) -> str {
         var digits = ""
         for b in spec.bytes() {
             let c = b as int
-            if c >= 48 && c <= 57 { digits = "{digits}{c - 48}" }
-            else if c == 98 { size = 1 } else if c == 104 { size = 2 } else if c == 119 { size = 4 } else if c == 103 { size = 8 }
-            else { fmt = char_text(c) }
+            if c >= 48 && c <= 57 {
+                digits = "{digits}{c - 48}"
+            } else if c == 98 {
+                size = 1
+            } else if c == 104 {
+                size = 2
+            } else if c == 119 {
+                size = 4
+            } else if c == 103 {
+                size = 8
+            } else {
+                fmt = char_text(c)
+            }
         }
         if digits.len() > 0 { count = parse_uint(digits).addr as int }
     }
@@ -385,14 +397,23 @@ fn cmd_x(mut s: Session, rest: str) -> str {
             }
             let raw = as_u64(r.data)
             var item = ""
-            if fmt == "x" { item = "0x{pad_left_zero("{raw:x}", size * 2)}" }
-            else if fmt == "d" { item = "{signed_raw(raw, size)}" }
-            else if fmt == "u" { item = "{raw}" }
-            else if fmt == "o" { item = "0{octal_of(raw)}" }
-            else if fmt == "t" { item = pad_left_zero(binary_of(raw), size * 8) }
-            else if fmt == "c" { item = "{signed_raw(raw, 1)} '{char_escape((raw & 255) as int, 39)}'" }
-            else if fmt == "a" { item = "0x{raw:x}" }
-            else { item = "0x{pad_left_zero("{raw:x}", size * 2)}" }
+            if fmt == "x" {
+                item = "0x{pad_left_zero("{raw:x}", size * 2)}"
+            } else if fmt == "d" {
+                item = "{signed_raw(raw, size)}"
+            } else if fmt == "u" {
+                item = "{raw}"
+            } else if fmt == "o" {
+                item = "0{octal_of(raw)}"
+            } else if fmt == "t" {
+                item = pad_left_zero(binary_of(raw), size * 8)
+            } else if fmt == "c" {
+                item = "{signed_raw(raw, 1)} '{char_escape((raw & 255) as int, 39)}'"
+            } else if fmt == "a" {
+                item = "0x{raw:x}"
+            } else {
+                item = "0x{pad_left_zero("{raw:x}", size * 2)}"
+            }
             line = "{line}\t{item}"
             addr += size as u64
             s.x_next = addr
@@ -418,7 +439,7 @@ fn char_text(c: int) -> str {
 fn signed_raw(raw: u64, size: int) -> i64 {
     if size >= 8 { return platform.bits_i64(raw) }
     let bits = (size * 8) as u64
-    if raw & ((1 as u64) << (bits - 1)) != 0 { return platform.bits_i64(raw | !(((1 as u64) << bits) - 1)) }
+    if raw & 1 as u64 << bits - 1 != 0 { return platform.bits_i64(raw | !((1 as u64 << bits) - 1)) }
     platform.bits_i64(raw)
 }
 
@@ -438,11 +459,34 @@ fn read_string_at(s: Session, addr: u64) -> (str, int) {
 
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 fn flags_text(v: u64) -> str {
-    let names = ["CF", "", "PF", "", "AF", "", "ZF", "SF", "TF", "IF", "DF", "OF", "", "", "NT", "", "RF", "VM", "AC", "VIF", "VIP", "ID"]
+    let names = [
+        "CF",
+        "",
+        "PF",
+        "",
+        "AF",
+        "",
+        "ZF",
+        "SF",
+        "TF",
+        "IF",
+        "DF",
+        "OF",
+        "",
+        "",
+        "NT",
+        "",
+        "RF",
+        "VM",
+        "AC",
+        "VIF",
+        "VIP",
+        "ID",
+    ]
     var out = "["
     var i = 0
     while i < names.len {
-        if names[i].len() > 0 && ((v >> i as u64) & 1) == 1 { out = "{out} {names[i]}" }
+        if names[i].len() > 0 && v >> i as u64 & 1 == 1 { out = "{out} {names[i]}" }
         i += 1
     }
     "{out} ]"
@@ -452,7 +496,34 @@ fn flags_text(v: u64) -> str {
 #[cfg(target = "x86_64-unknown-linux-gnu")]
 fn cmd_info_registers(mut s: Session, rest: str) -> str {
     if !has_stack(s) { return "The program has no registers now." }
-    var names: List[str] = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "rip", "eflags", "cs", "ss", "ds", "es", "fs", "gs", "fs_base", "gs_base"]
+    var names: List[str] = [
+        "rax",
+        "rbx",
+        "rcx",
+        "rdx",
+        "rsi",
+        "rdi",
+        "rbp",
+        "rsp",
+        "r8",
+        "r9",
+        "r10",
+        "r11",
+        "r12",
+        "r13",
+        "r14",
+        "r15",
+        "rip",
+        "eflags",
+        "cs",
+        "ss",
+        "ds",
+        "es",
+        "fs",
+        "gs",
+        "fs_base",
+        "gs_base",
+    ]
     let want = rest.trim()
     if want.len() > 0 {
         names = []
@@ -463,16 +534,27 @@ fn cmd_info_registers(mut s: Session, rest: str) -> str {
         if !v.ok { return v.why }
         let raw = as_u64(v.bytes)
         var natural = "{signed_raw(raw, 8)}"
-        if name == "rbp" || name == "rsp" || name == "sp" || name == "fp" { natural = "0x{raw:x}" }
-        else if name == "rip" || name == "pc" {
+        if name == "rbp" || name == "rsp" || name == "sp" || name == "fp" {
+            natural = "0x{raw:x}"
+        } else if name == "rip" || name == "pc" {
             natural = "0x{raw:x}"
             let sym = symbolize(s, raw)
             if sym.len() > 0 { natural = "{natural} {sym}" }
+        } else if name == "eflags" {
+            natural = flags_text(raw)
+        } else if name == "cs" ||
+            name == "ss" ||
+            name == "ds" ||
+            name == "es" ||
+            name == "fs" ||
+            name == "gs" {
+            natural = "{raw}"
         }
-        else if name == "eflags" { natural = flags_text(raw) }
-        else if name == "cs" || name == "ss" || name == "ds" || name == "es" || name == "fs" || name == "gs" { natural = "{raw}" }
         let hex = "0x{raw:x}"
-        emit_line(mut s, "{name}{" ".repeat(15 - name.len())}{hex}{" ".repeat(19 - hex.len())} {natural}")
+        emit_line(
+            mut s,
+            "{name}{" ".repeat(15 - name.len())}{hex}{" ".repeat(19 - hex.len())} {natural}",
+        )
     }
     ""
 }
@@ -481,13 +563,46 @@ fn cmd_info_registers(mut s: Session, rest: str) -> str {
 #[cfg(target = "aarch64-apple-darwin")]
 fn cpsr_text(v: u64) -> str {
     var out = "[ EL={(v >> 2) & 3}"
-    let names = ["SP", "", "", "", "nRW", "", "F", "I", "A", "D", "", "", "SSBS", "", "", "", "", "", "", "", "IL", "SS", "PAN", "UAO", "DIT", "TCO", "", "", "V", "C", "Z", "N"]
+    let names = [
+        "SP",
+        "",
+        "",
+        "",
+        "nRW",
+        "",
+        "F",
+        "I",
+        "A",
+        "D",
+        "",
+        "",
+        "SSBS",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "IL",
+        "SS",
+        "PAN",
+        "UAO",
+        "DIT",
+        "TCO",
+        "",
+        "",
+        "V",
+        "C",
+        "Z",
+        "N",
+    ]
     var i = 0
     while i < names.len {
-        if names[i].len() > 0 && ((v >> i as u64) & 1) == 1 { out = "{out} {names[i]}" }
+        if names[i].len() > 0 && v >> i as u64 & 1 == 1 { out = "{out} {names[i]}" }
         i += 1
     }
-    let bt = (v >> 10) & 3
+    let bt = v >> 10 & 3
     if bt != 0 { out = "{out} BTYPE={bt}" }
     "{out} ]"
 }
@@ -523,16 +638,22 @@ fn cmd_info_registers(mut s: Session, rest: str) -> str {
             raw = as_u64(v.bytes)
             natural = "{signed_raw(raw, 8)}"
             let slot = reg_slot(name)
-            if slot == 29 || slot == 31 { natural = "0x{raw:x}" }
-            else if slot == 30 || slot == 32 {
+            if slot == 29 || slot == 31 {
+                natural = "0x{raw:x}"
+            } else if slot == 30 || slot == 32 {
                 natural = "0x{raw:x}"
                 let sym = symbolize(s, raw)
                 if sym.len() > 0 { natural = "{natural} {sym}" }
+            } else if slot == 33 {
+                natural = cpsr_text(raw)
+                raw = raw & 4294967295
             }
-            else if slot == 33 { natural = cpsr_text(raw); raw = raw & 4294967295 }
         }
         let hex = "0x{raw:x}"
-        emit_line(mut s, "{name}{" ".repeat(15 - name.len())}{hex}{" ".repeat(19 - hex.len())} {natural}")
+        emit_line(
+            mut s,
+            "{name}{" ".repeat(15 - name.len())}{hex}{" ".repeat(19 - hex.len())} {natural}",
+        )
     }
     ""
 }

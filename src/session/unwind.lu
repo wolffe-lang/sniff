@@ -1,3 +1,4 @@
+use platform
 // Call frame information and the frames it yields: .eh_frame and
 // .debug_frame FDEs are indexed once, their instructions run to the pc, and
 // the resulting rules unwind one frame. Where no FDE covers a pc the
@@ -5,7 +6,6 @@
 // rest on it.
 
 use readers
-use platform
 
 /// One FDE with the CIE parameters its instructions need.
 struct CfiFde {
@@ -21,7 +21,13 @@ struct CfiFde {
     pub img: bool,
 }
 
-fn fde_index_section(data: List[byte], s: readers.ObjectSection, eh: bool, img: bool, mut out: List[CfiFde]) {
+fn fde_index_section(
+    data: List[byte],
+    s: readers.ObjectSection,
+    eh: bool,
+    img: bool,
+    mut out: List[CfiFde],
+) {
     if !s.present || s.span.length == 0 { return }
     let fs = readers.FrameSection { span: copy s.span, address: s.address, eh: eh, address_size: 8 }
     var c = readers.cursor(s.span.start, s.span.start + s.span.length, 100000000)
@@ -40,10 +46,16 @@ fn fde_index_section(data: List[byte], s: readers.ObjectSection, eh: bool, img: 
             }
             if k >= 0 && e.fde.range > 0 {
                 (mut out).push(CfiFde {
-                    begin: e.fde.begin, end: e.fde.begin + e.fde.range, code_align: cache[k].code_align,
-                    data_align: cache[k].data_align, ra: cache[k].return_register,
-                    cie_insns: copy cache[k].instructions, insns: copy e.fde.instructions,
-                    address_size: cache[k].address_size, img: img })
+                    begin: e.fde.begin,
+                    end: e.fde.begin + e.fde.range,
+                    code_align: cache[k].code_align,
+                    data_align: cache[k].data_align,
+                    ra: cache[k].return_register,
+                    cie_insns: copy cache[k].instructions,
+                    insns: copy e.fde.instructions,
+                    address_size: cache[k].address_size,
+                    img: img,
+                })
             }
         }
     }
@@ -74,11 +86,17 @@ fn cfi_find(t: List[CfiFde], addr: u64) -> int {
 }
 
 const rule_same: int = 0
+
 const rule_undefined: int = 1
+
 const rule_offset: int = 2
+
 const rule_val_offset: int = 3
+
 const rule_register: int = 4
+
 const rule_expr: int = 5
+
 const rule_val_expr: int = 6
 
 /// The unwind rules in force at one pc.
@@ -93,8 +111,15 @@ struct Rules {
 }
 
 fn rules_new() -> Rules {
-    var r = Rules { cfa_reg: platform.arch_sp_col(), cfa_off: 8, cfa_is_expr: false, cfa_expr: readers.ByteSpan { start: 0, length: 0 },
-        kind: [], val: [], expr: [] }
+    var r = Rules {
+        cfa_reg: platform.arch_sp_col(),
+        cfa_off: 8,
+        cfa_is_expr: false,
+        cfa_expr: readers.ByteSpan { start: 0, length: 0 },
+        kind: [],
+        val: [],
+        expr: [],
+    }
     var i = 0
     while i < platform.arch_cfi_cols() {
         (mut r.kind).push(rule_same)
@@ -105,8 +130,16 @@ fn rules_new() -> Rules {
     r
 }
 
-fn run_insns(data: List[byte], span: readers.ByteSpan, f: CfiFde, target_loc: u64, mut loc: u64,
-        mut r: Rules, init: Rules, mut stack: List[Rules]) -> bool {
+fn run_insns(
+    data: List[byte],
+    span: readers.ByteSpan,
+    f: CfiFde,
+    target_loc: u64,
+    mut loc: u64,
+    mut r: Rules,
+    init: Rules,
+    mut stack: List[Rules],
+) -> bool {
     var c = readers.cursor(span.start, span.start + span.length, 1000000)
     while c.pos < c.end {
         let ins = readers.frame_instruction(data, mut c, f.address_size) else { return false }

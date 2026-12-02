@@ -1,4 +1,5 @@
 //! member: false
+
 use numfmt
 
 fn check(name: str, got: str, want: str) {

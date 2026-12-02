@@ -272,7 +272,10 @@ pub fn macho_read(data: List[byte], fuel: int) -> MachObject ! MachError {
             symbol_count = uint_le(data, mut c, 4)?
             string_offset = uint_le(data, mut c, 4)?
             string_size = uint_le(data, mut c, 4)?
-        } else if kind == 0x0c || kind == 0x20 || kind == 0x80000018 || kind == 0x8000001f ||
+        } else if kind == 0x0c ||
+            kind == 0x20 ||
+            kind == 0x80000018 ||
+            kind == 0x8000001f ||
             kind == 0x80000023 {
             // dylib_command: an lc_str offset, then three version fields.
             if command_size < 24 { return invalid_load_commands }

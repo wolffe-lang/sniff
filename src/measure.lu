@@ -1,4 +1,5 @@
 //! member: false
+
 // Measure the implemented reader counters on one file, so the caps in
 // tests/reader-cap-prediction.json are checked against real maxima:
 //   wolf build src/measure.lu -o target/measure && target/measure FILE
@@ -27,15 +28,24 @@ fn main() {
         return
     }
     let info_work = limits.work - info.fuel_remaining
-    print("MEASURE input_bytes={data.len} dies={info.die_count} entries={info.entries.len} attributes={info.attributes.len} info_work={info_work}")
+    print(
+        "MEASURE input_bytes={data.len} dies={info.die_count} entries={info.entries.len} attributes={info.attributes.len} info_work={info_work}",
+    )
     var pos = s.line.span.start
     let end = pos + s.line.span.length
     var max_rows: int = 0
     var max_line_work: int = 0
     var tables: int = 0
     while pos < end {
-        let t = readers.dwarf_line_read(data, readers.ByteSpan { start: pos, length: end - pos }, 8,
-            s.str.span, s.line_str.span, 100000000, 1048576) else |err| {
+        let t = readers.dwarf_line_read(
+            data,
+            readers.ByteSpan { start: pos, length: end - pos },
+            8,
+            s.str.span,
+            s.line_str.span,
+            100000000,
+            1048576,
+        ) else |err| {
             eprint("error: {err}")
             os_exit(1)
             return
@@ -46,5 +56,7 @@ fn main() {
         tables += 1
         pos = t.end
     }
-    print("MEASURE line_tables={tables} max_rows_per_table={max_rows} max_line_work={max_line_work}")
+    print(
+        "MEASURE line_tables={tables} max_rows_per_table={max_rows} max_line_work={max_line_work}",
+    )
 }

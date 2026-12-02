@@ -24,92 +24,168 @@ import c "stdlib.h"
 
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn posix_spawnattr_init(attr: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn posix_spawnattr_setflags(attr: u64, flags: i32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn posix_spawn(pid: u64, path: u64, actions: u64, attr: u64, argv: u64, envp: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn _NSGetEnviron() -> u64
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn posix_spawn_file_actions_init(actions: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn posix_spawn_file_actions_adddup2(actions: u64, fd: i32, newfd: i32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn task_for_pid(host: u32, pid: i32, task: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn mach_task_self() -> u32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn mach_port_allocate(task: u32, right: i32, name: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn mach_port_insert_right(task: u32, name: u32, poly: u32, kind: i32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn mach_port_deallocate(task: u32, name: u32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
-extern "c" fn task_set_exception_ports(task: u32, mask: u32, port: u32, behavior: u32, flavor: i32) -> i32
+extern "c" fn task_set_exception_ports(
+    task: u32,
+    mask: u32,
+    port: u32,
+    behavior: u32,
+    flavor: i32,
+) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
-extern "c" fn mach_msg(msg: u64, option: i32, send_size: u32, rcv_size: u32, rcv_name: u32, timeout: u32, notify: u32) -> i32
+extern "c" fn mach_msg(
+    msg: u64,
+    option: i32,
+    send_size: u32,
+    rcv_size: u32,
+    rcv_name: u32,
+    timeout: u32,
+    notify: u32,
+) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn thread_get_state(thread: u32, flavor: i32, state: u64, count: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn thread_set_state(thread: u32, flavor: i32, state: u64, count: u32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn pid_for_task(task: u32, pid: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
-extern "c" fn mach_vm_read_overwrite(task: u32, addr: u64, size: u64, data: u64, outsize: u64) -> i32
+extern "c" fn mach_vm_read_overwrite(
+    task: u32,
+    addr: u64,
+    size: u64,
+    data: u64,
+    outsize: u64,
+) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn mach_vm_write(task: u32, addr: u64, data: u64, count: u32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn mach_vm_protect(task: u32, addr: u64, size: u64, set_max: i32, prot: i32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
-extern "c" fn mach_vm_machine_attribute(task: u32, addr: u64, size: u64, attr: i32, value: u64) -> i32
+extern "c" fn mach_vm_machine_attribute(
+    task: u32,
+    addr: u64,
+    size: u64,
+    attr: i32,
+    value: u64,
+) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
-extern "c" fn mach_vm_region(task: u32, addr: u64, size: u64, flavor: i32, info: u64, count: u64, object: u64) -> i32
+extern "c" fn mach_vm_region(
+    task: u32,
+    addr: u64,
+    size: u64,
+    flavor: i32,
+    info: u64,
+    count: u64,
+    object: u64,
+) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn ptrace(request: i32, pid: i32, addr: u64, data: i32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn waitpid(pid: i32, status: u64, options: i32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn kill(pid: i32, sig: i32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn sysctlbyname(name: u64, old: u64, oldlen: u64, new: u64, newlen: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn __error() -> *i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn strerror(errnum: i32) -> *u8
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn task_suspend(task: u32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn task_resume(task: u32) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn task_threads(task: u32, list: u64, count: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn thread_info(thread: u32, flavor: i32, info: u64, count: u64) -> i32
+
 #[cfg(target = "aarch64-apple-darwin")]
 extern "c" fn mach_vm_deallocate(task: u32, addr: u64, size: u64) -> i32
 
 /// Slots of the state block every Target shares (u64 each).
 #[cfg(target = "aarch64-apple-darwin")]
 const st_exc_port: int = 0
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_thread: int = 1
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_pending: int = 2
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_kind: int = 3
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_code0: int = 4
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_code1: int = 5
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_msg: int = 6
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_stepping: int = 7
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_exit: int = 8
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_signal: int = 9
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_msg2: int = 10
+
 /// The session signal a faulting thread was just resumed with: its Unix signal comes back as one more exception, passed on silently.
 #[cfg(target = "aarch64-apple-darwin")]
 const st_autopass: int = 11
@@ -118,20 +194,26 @@ const st_autopass: int = 11
 /// whether the next resume of the parent is to be skipped (the parent never stopped).
 #[cfg(target = "aarch64-apple-darwin")]
 const st_fork_task: int = 12
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_fork_pid: int = 13
+
 #[cfg(target = "aarch64-apple-darwin")]
 const st_fork_skip: int = 14
+
 /// The number of watch registers (hw.optional.watchpoint), read once; 0 until then.
 #[cfg(target = "aarch64-apple-darwin")]
 const st_watch_slots: int = 15
+
 /// The thread that took the pending exception (its port): the reply and a signal's delivery are its. st_thread
 /// is the selected thread, whose registers the session reads.
 #[cfg(target = "aarch64-apple-darwin")]
 const st_event_thread: int = 16
+
 /// 1 while the layer holds the task suspended (task_suspend at each reported stop): all-stop.
 #[cfg(target = "aarch64-apple-darwin")]
 const st_suspended: int = 17
+
 /// The thread whose step bit is set, while one is.
 #[cfg(target = "aarch64-apple-darwin")]
 const st_step_thread: int = 18
@@ -139,16 +221,21 @@ const st_step_thread: int = 18
 /// Bytes of the message buffers (an exception request is 88 bytes plus a trailer).
 #[cfg(target = "aarch64-apple-darwin")]
 const msg_bytes: int = 1024
+
 /// The exception kinds the layer reports.
 #[cfg(target = "aarch64-apple-darwin")]
 const kind_brk: int = 257
+
 #[cfg(target = "aarch64-apple-darwin")]
 const kind_step: int = 258
+
 #[cfg(target = "aarch64-apple-darwin")]
 const kind_signal: int = 259
+
 /// A hardware fault or other exception that the kernel turns into a Unix signal if replied to with failure.
 #[cfg(target = "aarch64-apple-darwin")]
 const kind_fault: int = 260
+
 /// A watch register's trap (EXC_BREAKPOINT with EXC_ARM_DA_DEBUG, the data address in the subcode).
 #[cfg(target = "aarch64-apple-darwin")]
 const kind_watch: int = 261
@@ -213,8 +300,8 @@ fn stop_status(kind: int, sig: int) -> int {
 /// A raw darwin wait status in the session's signal numbering.
 #[cfg(target = "aarch64-apple-darwin")]
 fn translate_status(st: int) -> int {
-    if (st & 127) == 0 { return st }
-    if (st & 255) == 127 { return st }
+    if st & 127 == 0 { return st }
+    if st & 255 == 127 { return st }
     let sig = darwin_to_session(st & 127)
     (st & 128) + sig
 }
@@ -240,7 +327,9 @@ pub fn target_none() -> Target {
 /// The reason a spawn was refused (task_for_pid, usually), or "".
 #[cfg(target = "aarch64-apple-darwin")]
 pub fn target_refusal(t: Target) -> str {
-    if t.memfd == -2 { return "task_for_pid refused: the target lacks the get-task-allow entitlement (sign it ad hoc with it)" }
+    if t.memfd == -2 {
+        return "task_for_pid refused: the target lacks the get-task-allow entitlement (sign it ad hoc with it)"
+    }
     if t.memfd == -3 { return "posix_spawn failed" }
     if t.memfd == -4 { return "could not take the child's exceptions" }
     ""
@@ -286,8 +375,8 @@ fn decode_exception(t: Target, msg: u64) -> int {
         let m = msg as *u32
         let st = t.word as *u64
         let exc = m[15] as int
-        let c0 = (m[17] as u64) | ((m[18] as u64) << 32)
-        let c1 = (m[19] as u64) | ((m[20] as u64) << 32)
+        let c0 = m[17] as u64 | m[18] as u64 << 32
+        let c1 = m[19] as u64 | m[20] as u64 << 32
         st[st_thread] = m[7] as u64
         st[st_event_thread] = m[7] as u64
         st[st_code0] = c0
@@ -309,10 +398,15 @@ fn decode_exception(t: Target, msg: u64) -> int {
         } else if exc == 1 {
             // EXC_BAD_ACCESS: KERN_INVALID_ADDRESS is a segmentation fault; protection and alignment faults are bus errors
             sig = 11
-        } else if exc == 2 { sig = 4 }
-        else if exc == 3 { sig = 8 }
-        else if exc == 5 { sig = 31 }
-        else { sig = 5 }
+        } else if exc == 2 {
+            sig = 4
+        } else if exc == 3 {
+            sig = 8
+        } else if exc == 5 {
+            sig = 31
+        } else {
+            sig = 5
+        }
         st[st_kind] = kind as u64
         st[st_signal] = sig as u64
         stop_status(kind, sig) as int
@@ -373,23 +467,30 @@ pub fn target_wait(t: Target) -> int {
                     continue
                 }
                 let r = decode_exception(t, msg)
-                let sg = (r >> 8) & 255
-                if (r >> 16) == kind_signal && (st[st_autopass] == sg as u64 || sg == 9) {
+                let sg = r >> 8 & 255
+                if r >> 16 == kind_signal && (st[st_autopass] == sg as u64 || sg == 9) {
                     // the signal a fault turned into, or one nobody can intercept: let it through
                     st[st_autopass] = 0
-                    let _ = ptrace(13, t.pid as i32, st[st_event_thread], session_to_darwin(sg) as i32)
+                    let _ = ptrace(
+                        13,
+                        t.pid as i32,
+                        st[st_event_thread],
+                        session_to_darwin(sg) as i32,
+                    )
                     st[st_pending] = 0
                     let _ = reply_to(msg, 0)
                     continue
                 }
                 // all-stop: the other threads stop too while the session has control
-                if st[st_suspended] == 0 && task_suspend(t.memfd as u32) == 0 { st[st_suspended] = 1 }
+                if st[st_suspended] == 0 && task_suspend(t.memfd as u32) == 0 {
+                    st[st_suspended] = 1
+                }
                 return r
             }
             let w = waitpid(t.pid as i32, t.status, 1)
             if w == t.pid as i32 {
                 let raw = wst[0] as int
-                if (raw & 255) != 127 {
+                if raw & 255 != 127 {
                     st[st_exit] = (translate_status(raw) + 1) as u64
                     return translate_status(raw)
                 }
@@ -412,8 +513,8 @@ fn fork_event(t: Target) -> bool {
         // # Safety: both buffers are layer-owned and msg_bytes long; pidbuf is calloc'd.
         let st = t.word as *u64
         let m = st[st_msg] as *u32
-        let c0 = (m[17] as u64) | ((m[18] as u64) << 32)
-        if (m[15] as int) != 6 || c0 != 1 { return false }
+        let c0 = m[17] as u64 | m[18] as u64 << 32
+        if m[15] as int != 6 || c0 != 1 { return false }
         let keep = st[st_msg2] as *u32
         var i = 0
         while i < 32 {
@@ -437,7 +538,7 @@ fn handle_foreign(t: Target) {
         // # Safety: the message buffer belongs to the layer.
         let st = t.word as *u64
         let m = st[st_msg] as *u32
-        let c0 = (m[17] as u64) | ((m[18] as u64) << 32)
+        let c0 = m[17] as u64 | m[18] as u64 << 32
         let exc = m[15] as int
         if exc == 6 && c0 == 1 {
             // a BRK of ours in the child's copy: step the child past it is not possible without its
@@ -472,8 +573,11 @@ fn resume(t: Target, sig: int, step: bool) -> int {
             if regs.len == 34 {
                 let w = target_read(t, regs[32], 4)
                 if w.ok {
-                    let word = (w.data[0] as int) + ((w.data[1] as int) << 8) + ((w.data[2] as int) << 16) + ((w.data[3] as int) << 24)
-                    if (word & 4292870175) == 3558866944 {
+                    let word = w.data[0] as int +
+                        (w.data[1] as int << 8) +
+                        (w.data[2] as int << 16) +
+                        (w.data[3] as int << 24)
+                    if word & 4292870175 == 3558866944 {
                         var r2 = copy regs
                         r2[32] = regs[32] + 4
                         let _ = target_set_regs(t, r2)
@@ -513,7 +617,13 @@ pub fn target_spawn(path: str, args: List[str], env_lines: str, env_columns: str
 /// keeps sniff's own) made the given descriptors (posix_spawn's file actions): `sniff --dap` gives a program
 /// /dev/null and two pipes, so that nothing it writes reaches the protocol stream.
 #[cfg(target = "aarch64-apple-darwin")]
-pub fn target_spawn_io(path: str, args: List[str], env_lines: str, env_columns: str, io: List[int]) -> Target {
+pub fn target_spawn_io(
+    path: str,
+    args: List[str],
+    env_lines: str,
+    env_columns: str,
+    io: List[int],
+) -> Target {
     let none: List[str] = []
     spawn_traced(path, args, io, none, false)
 }
@@ -562,12 +672,16 @@ fn spawn_traced(path: str, args: List[str], io: List[int], env: List[str], exact
             let _ = posix_spawn_file_actions_init(actions)
             var k = 0
             while k < io.len && k < 3 {
-                if io[k] >= 0 { let _ = posix_spawn_file_actions_adddup2(actions, io[k] as i32, k as i32) }
+                if io[k] >= 0 {
+                    let _ = posix_spawn_file_actions_adddup2(actions, io[k] as i32, k as i32)
+                }
                 k += 1
             }
         }
         let rc = posix_spawn(pidbuf as u64, cpath, actions, attr, argv as u64, envp)
-        if rc != 0 { return Target { pid: 0, memfd: -3, status: tgt.status, regs: tgt.regs, word: tgt.word } }
+        if rc != 0 {
+            return Target { pid: 0, memfd: -3, status: tgt.status, regs: tgt.regs, word: tgt.word }
+        }
         let pid = pidbuf[0] as int
         let tbuf = c.calloc(1, 8) as *u32
         let kr = task_for_pid(mach_task_self(), pid as i32, tbuf as u64)
@@ -600,8 +714,17 @@ fn spawn_traced(path: str, args: List[str], io: List[int], env: List[str], exact
         var rounds = 0
         while rounds < 4 {
             let w = target_wait(t)
-            if w < 0 || (w & 255) != 127 { reap(pid); return Target { pid: 0, memfd: -4, status: tgt.status, regs: tgt.regs, word: tgt.word } }
-            if ((w >> 8) & 255) != 19 { break }
+            if w < 0 || w & 255 != 127 {
+                reap(pid)
+                return Target {
+                    pid: 0,
+                    memfd: -4,
+                    status: tgt.status,
+                    regs: tgt.regs,
+                    word: tgt.word,
+                }
+            }
+            if w >> 8 & 255 != 19 { break }
             let _ = resume(t, 0, false)
             rounds += 1
         }
@@ -626,7 +749,13 @@ pub fn target_attach(pid: int) -> Target {
             e[0] = 0
             var err = 1
             if kill(pid as i32, 0) != 0 && e[0] as int == 3 { err = 3 }
-            return Target { pid: 0, memfd: 0 - (1000 + err), status: tgt.status, regs: tgt.regs, word: tgt.word }
+            return Target {
+                pid: 0,
+                memfd: 0 - (1000 + err),
+                status: tgt.status,
+                regs: tgt.regs,
+                word: tgt.word,
+            }
         }
         let task = tbuf[0] as int
         let pbuf = c.calloc(1, 8) as *u32
@@ -635,17 +764,35 @@ pub fn target_attach(pid: int) -> Target {
         let _ = mach_port_insert_right(mach_task_self(), port, port, 20)
         st[st_exc_port] = port as u64
         if task_set_exception_ports(task as u32, 110, port, 2147483649, 6) != 0 {
-            return Target { pid: 0, memfd: 0 - 1001, status: tgt.status, regs: tgt.regs, word: tgt.word }
+            return Target {
+                pid: 0,
+                memfd: 0 - 1001,
+                status: tgt.status,
+                regs: tgt.regs,
+                word: tgt.word,
+            }
         }
         e[0] = 0
         if ptrace(14, pid as i32, 0, 0) != 0 {
             let err = e[0] as int
-            return Target { pid: 0, memfd: 0 - (1000 + err), status: tgt.status, regs: tgt.regs, word: tgt.word }
+            return Target {
+                pid: 0,
+                memfd: 0 - (1000 + err),
+                status: tgt.status,
+                regs: tgt.regs,
+                word: tgt.word,
+            }
         }
         let t = Target { pid: pid, memfd: task, status: tgt.status, regs: tgt.regs, word: tgt.word }
         let w = target_wait(t)
-        if w < 0 || (w & 255) != 127 {
-            return Target { pid: 0, memfd: 0 - 1003, status: tgt.status, regs: tgt.regs, word: tgt.word }
+        if w < 0 || w & 255 != 127 {
+            return Target {
+                pid: 0,
+                memfd: 0 - 1003,
+                status: tgt.status,
+                regs: tgt.regs,
+                word: tgt.word,
+            }
         }
         t
     }
@@ -689,7 +836,9 @@ fn answer_and_resume(t: Target) {
         // # Safety: the state block and its buffers are the layer's; the pid is the traced process.
         let st = t.word as *u64
         if st[st_pending] == 1 {
-            if st[st_kind] as int == kind_signal { let _ = ptrace(13, t.pid as i32, st[st_event_thread], 0) }
+            if st[st_kind] as int == kind_signal {
+                let _ = ptrace(13, t.pid as i32, st[st_event_thread], 0)
+            }
             st[st_pending] = 0
             let _ = reply_to(st[st_msg], 0)
         }
@@ -728,7 +877,15 @@ pub fn target_release(t: Target) -> int {
             answer_and_resume(t)
             var n = 0
             while n < 100 && !at_sigstop(t) {
-                let kr = mach_msg(st[st_msg], 258, 0, msg_bytes as u32, st[st_exc_port] as u32, 50, 0)
+                let kr = mach_msg(
+                    st[st_msg],
+                    258,
+                    0,
+                    msg_bytes as u32,
+                    st[st_exc_port] as u32,
+                    50,
+                    0,
+                )
                 if kr == 0 {
                     let m = st[st_msg] as *u32
                     if m[10] as u64 == t.memfd as u64 {
@@ -740,7 +897,9 @@ pub fn target_release(t: Target) -> int {
                 }
                 n += 1
             }
-            if at_sigstop(t) && st[st_suspended] == 0 && task_suspend(t.memfd as u32) == 0 { st[st_suspended] = 1 }
+            if at_sigstop(t) && st[st_suspended] == 0 && task_suspend(t.memfd as u32) == 0 {
+                st[st_suspended] = 1
+            }
         }
         let r = ptrace(11, t.pid as i32, 1, 0) as int
         let _ = task_set_exception_ports(t.memfd as u32, 110, 0, 2147483649, 6)
@@ -796,7 +955,7 @@ pub fn target_kill(t: Target) -> int {
             let w = waitpid(t.pid as i32, t.status, 1)
             if w == t.pid as i32 {
                 last = wst[0] as int
-                if (last & 255) != 127 { break }
+                if last & 255 != 127 { break }
             }
             n += 1
             if n > 20 {
@@ -883,7 +1042,15 @@ fn region_prot(t: Target, addr: u64) -> int {
         let cnt = c.calloc(1, 8) as *u32
         cnt[0] = 9
         let obj = c.calloc(1, 8) as *u32
-        let kr = mach_vm_region(t.memfd as u32, a as u64, sz as u64, 9, info as u64, cnt as u64, obj as u64)
+        let kr = mach_vm_region(
+            t.memfd as u32,
+            a as u64,
+            sz as u64,
+            9,
+            info as u64,
+            cnt as u64,
+            obj as u64,
+        )
         if kr != 0 { return -1 }
         if a[0] > addr { return -1 }
         info[0] as int
@@ -904,8 +1071,14 @@ fn flush_icache(t: Target, addr: u64, n: int) -> bool {
         let val = c.calloc(1, 8) as *i32
         val[0] = 8
         let first = addr & !(16383 as u64)
-        let last = (addr + n as u64 - 1) & !(16383 as u64)
-        let rc = mach_vm_machine_attribute(t.memfd as u32, first, last + 16384 - first, 1, val as u64)
+        let last = addr + n as u64 - 1 & !(16383 as u64)
+        let rc = mach_vm_machine_attribute(
+            t.memfd as u32,
+            first,
+            last + 16384 - first,
+            1,
+            val as u64,
+        )
         rc == 0
     }
 }
@@ -926,18 +1099,18 @@ pub fn target_write(t: Target, addr: u64, data: List[byte]) -> bool {
         }
         let prot = region_prot(t, addr)
         if prot < 0 { return false }
-        if (prot & 2) != 0 {
+        if prot & 2 != 0 {
             let wrote = mach_vm_write(t.memfd as u32, addr, buf as u64, n as u32) == 0
-            if wrote && (prot & 4) != 0 { let _ = flush_icache(t, addr, n) }
+            if wrote && prot & 4 != 0 { let _ = flush_icache(t, addr, n) }
             return wrote
         }
         let first = addr & !(16383 as u64)
-        let last = (addr + n as u64 - 1) & !(16383 as u64)
+        let last = addr + n as u64 - 1 & !(16383 as u64)
         let len = last + 16384 - first
         if mach_vm_protect(t.memfd as u32, first, len, 0, 3 + 16) != 0 { return false }
         let ok = mach_vm_write(t.memfd as u32, addr, buf as u64, n as u32) == 0
         let _ = mach_vm_protect(t.memfd as u32, first, len, 0, prot as i32)
-        if ok && (prot & 4) != 0 { let _ = flush_icache(t, addr, n) }
+        if ok && prot & 4 != 0 { let _ = flush_icache(t, addr, n) }
         ok
     }
 }
@@ -995,12 +1168,23 @@ pub fn target_image_base(t: Target) -> u64 {
         var n = 0
         while n < 64 {
             cnt[0] = 9
-            let kr = mach_vm_region(t.memfd as u32, a as u64, sz as u64, 9, info as u64, cnt as u64, obj as u64)
+            let kr = mach_vm_region(
+                t.memfd as u32,
+                a as u64,
+                sz as u64,
+                9,
+                info as u64,
+                cnt as u64,
+                obj as u64,
+            )
             if kr != 0 { return 0 }
             let hdr = target_read(t, a[0], 16)
             if hdr.ok {
-                let magic = (hdr.data[0] as int) + ((hdr.data[1] as int) << 8) + ((hdr.data[2] as int) << 16) + ((hdr.data[3] as int) << 24)
-                let ftype = (hdr.data[12] as int)
+                let magic = hdr.data[0] as int +
+                    (hdr.data[1] as int << 8) +
+                    (hdr.data[2] as int << 16) +
+                    (hdr.data[3] as int << 24)
+                let ftype = hdr.data[12] as int
                 if magic == 4277009103 && ftype == 2 { return a[0] }
             }
             a[0] = a[0] + sz[0]
@@ -1046,12 +1230,17 @@ pub fn target_with_pid(t: Target, pid: int) -> Target {
         // # Safety: the state block is calloc'd.
         let st = t.word as *u64
         if st[st_fork_task] != 0 && st[st_fork_pid] == pid as u64 {
-            return Target { pid: pid, memfd: st[st_fork_task] as int, status: t.status, regs: t.regs, word: t.word }
+            return Target {
+                pid: pid,
+                memfd: st[st_fork_task] as int,
+                status: t.status,
+                regs: t.regs,
+                word: t.word,
+            }
         }
     }
     Target { pid: pid, memfd: -1, status: t.status, regs: t.regs, word: t.word }
 }
-
 
 /// The watch registers the hardware has: the hw.optional.watchpoint sysctl (sys/sysctl.h), read once.
 #[cfg(target = "aarch64-apple-darwin")]
@@ -1111,12 +1300,14 @@ pub fn target_set_watches(t: Target, addrs: List[u64], lens: List[int], kinds: L
         while i < addrs.len {
             let lsc: u64 = if kinds[i] == watch_write { 2 } else { 3 }
             let lane = addrs[i] & 7
-            let bas: u64 = (((1 as u64) << lens[i] as u64) - 1) << lane
+            let bas: u64 = (1 as u64 << lens[i] as u64) - 1 << lane
             ds[32 + i] = addrs[i] - lane
-            ds[48 + i] = 1 | (2 << 1) | (lsc << 3) | (bas << 5)
+            ds[48 + i] = 1 | 2 << 1 | lsc << 3 | bas << 5
             i += 1
         }
-        if thread_set_state(st[st_thread] as u32, 15, p, 130) != 0 { return "the kernel refused the watch registers" }
+        if thread_set_state(st[st_thread] as u32, 15, p, 130) != 0 {
+            return "the kernel refused the watch registers"
+        }
         ""
     }
 }
@@ -1140,7 +1331,7 @@ pub fn target_watch_hit(t: Target) -> int {
         while i < 16 {
             let w = ds[48 + i]
             (mut saved).push(w)
-            if slot < 0 && (w & 1) == 1 && ds[32 + i] <= addr && addr < ds[32 + i] + 8 { slot = i }
+            if slot < 0 && w & 1 == 1 && ds[32 + i] <= addr && addr < ds[32 + i] + 8 { slot = i }
             ds[48 + i] = w & !(1 as u64)
             i += 1
         }
@@ -1156,7 +1347,6 @@ pub fn target_watch_hit(t: Target) -> int {
         slot
     }
 }
-
 
 /// Select a thread (its port): registers, stepping and the step bit go to it.
 #[cfg(target = "aarch64-apple-darwin")]
@@ -1226,7 +1416,9 @@ fn thread_ident(tid: int) -> List[u64] {
 
 /// The selected thread's handle (THREAD_IDENTIFIER_INFO's thread_handle).
 #[cfg(target = "aarch64-apple-darwin")]
-pub fn target_thread_pointer(t: Target) -> u64 { target_thread_pointer_of(t, target_current_thread(t)) }
+pub fn target_thread_pointer(t: Target) -> u64 {
+    target_thread_pointer_of(t, target_current_thread(t))
+}
 
 /// A thread's handle, the thread named by its port; the selection is not changed.
 #[cfg(target = "aarch64-apple-darwin")]

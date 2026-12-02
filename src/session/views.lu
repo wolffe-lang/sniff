@@ -43,7 +43,10 @@ fn frame_view(s: Session, level: int, force_pc: bool) -> FrameView {
     let lookup = file_or_zero(frame_lookup_pc(s, level), s.base)
     let sal = find_sal(s.prog, lookup)
     var show_pc = force_pc || level > 0
-    if level == 0 && !(sal.ok && sal.start == file_or_zero(fr.pc, s.base) && stmt_start(s.prog, sal.start)) { show_pc = true }
+    if level == 0 &&
+        !(sal.ok && sal.start == file_or_zero(fr.pc, s.base) && stmt_start(s.prog, sal.start)) {
+        show_pc = true
+    }
     var file = ""
     var path = ""
     var line = 0
@@ -55,8 +58,17 @@ fn frame_view(s: Session, level: int, force_pc: bool) -> FrameView {
     } else if fr.func < 0 && !in_image(s.prog, lookup) {
         lib = solib_of(s, fr.pc)
     }
-    FrameView { level: level, pc: fr.pc, show_pc: show_pc, name: frame_func_name(s, fr), args: frame_arg_list(s, fr),
-                file: file, path: path, line: line, lib: lib }
+    FrameView {
+        level: level,
+        pc: fr.pc,
+        show_pc: show_pc,
+        name: frame_func_name(s, fr),
+        args: frame_arg_list(s, fr),
+        file: file,
+        path: path,
+        line: line,
+        lib: lib,
+    }
 }
 
 /// One variable, or one child of a value, as the session shows it.
@@ -79,8 +91,13 @@ fn var_view(s: Session, fr: Frame, die: int) -> VarView {
     let ui = s.prog.info.entries[die].unit
     let ty = attr_ref(s.prog, die, 73)
     let (indexed, named) = child_counts(s.prog, ty)
-    VarView { name: attr_text(s.prog, ui, die, 3), value: var_text(s, fr, die, false), ty: ty_name(s.prog, ty),
-              indexed: indexed, named: named }
+    VarView {
+        name: attr_text(s.prog, ui, die, 3),
+        value: var_text(s, fr, die, false),
+        ty: ty_name(s.prog, ty),
+        indexed: indexed,
+        named: named,
+    }
 }
 
 /// How many children a value of type t has: an array's elements, or a structure's or union's members.
@@ -90,16 +107,21 @@ fn child_counts(p: Prog, t: int) -> (int, int) {
     if st < 0 { return (0, 0) }
     let tag = p.info.entries[st].tag
     if tag == tag_array { return (array_count(p, st), 0) }
-    if tag == tag_struct || tag == tag_union { return (0, children_with_tag(p, st, tag_member).len) }
+    if tag == tag_struct || tag == tag_union {
+        return (0, children_with_tag(p, st, tag_member).len)
+    }
     (0, 0)
 }
 
 /// What a reference names: a frame's arguments, its locals or its registers, or a value's children.
 pub const ref_args: int = 1
+
 /// A frame's locals.
 pub const ref_locals: int = 2
+
 /// A frame's registers.
 pub const ref_registers: int = 3
+
 /// A value's children (slot: the value's index in the session's kept values).
 pub const ref_value: int = 4
 

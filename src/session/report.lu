@@ -20,7 +20,9 @@ fn print_frame_source(mut s: Session, level: int, pc_prefix: bool) {
     s.lst_solitary = sal.line
     var text = source_line_text(mut s, sal.file, sal.line)
     if text.len() == 0 { return }
-    if pc_prefix && level == 0 && !(sal.start == file_or_zero(s.frames[level].pc, s.base) && stmt_start(s.prog, sal.start)) {
+    if pc_prefix &&
+        level == 0 &&
+        !(sal.start == file_or_zero(s.frames[level].pc, s.base) && stmt_start(s.prog, sal.start)) {
         text = "{addr16(s.frames[level].pc)}\t{text}"
     }
     emit_line(mut s, text)
@@ -168,7 +170,9 @@ fn block_contains(s: Session, b: int, pc: u64) -> bool {
     let low = value_addr(s.prog, un, s.prog.info.attributes[lo].value)
     let hv = copy s.prog.info.attributes[hi].value
     var high = low + hv.raw
-    if hv.form == 1 || hv.form == 27 || (hv.form >= 41 && hv.form <= 44) { high = value_addr(s.prog, un, hv) }
+    if hv.form == 1 || hv.form == 27 || hv.form >= 41 && hv.form <= 44 {
+        high = value_addr(s.prog, un, hv)
+    }
     pc >= low && pc < high
 }
 

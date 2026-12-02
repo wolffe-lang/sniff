@@ -5,10 +5,18 @@ use readers
 
 fn line_opcode_name(i: int) -> str {
     let names: List[str] = [
-        "DW_LNS_copy", "DW_LNS_advance_pc", "DW_LNS_advance_line", "DW_LNS_set_file",
-        "DW_LNS_set_column", "DW_LNS_negate_stmt", "DW_LNS_set_basic_block",
-        "DW_LNS_const_add_pc", "DW_LNS_fixed_advance_pc", "DW_LNS_set_prologue_end",
-        "DW_LNS_set_epilogue_begin", "DW_LNS_set_isa",
+        "DW_LNS_copy",
+        "DW_LNS_advance_pc",
+        "DW_LNS_advance_line",
+        "DW_LNS_set_file",
+        "DW_LNS_set_column",
+        "DW_LNS_negate_stmt",
+        "DW_LNS_set_basic_block",
+        "DW_LNS_const_add_pc",
+        "DW_LNS_fixed_advance_pc",
+        "DW_LNS_set_prologue_end",
+        "DW_LNS_set_epilogue_begin",
+        "DW_LNS_set_isa",
     ]
     if i >= 1 && i <= 12 { return names[i - 1] }
     "DW_LNS_unknown_{i:x}"
@@ -42,7 +50,10 @@ fn line_entry(mut o: Out, data: List[byte], e: readers.DwarfLineEntry, version: 
 
 fn line_row(mut o: Out, r: readers.DwarfLineRow) {
     let address = hex16(r.address)
-    put(mut o, "0x{address} {r.line:>6} {r.column:>6} {r.file:>6} {r.isa:>3} {r.discriminator:>13} {r.op_index:>7} ")
+    put(
+        mut o,
+        "0x{address} {r.line:>6} {r.column:>6} {r.file:>6} {r.isa:>3} {r.discriminator:>13} {r.op_index:>7} ",
+    )
     if r.is_stmt { put(mut o, " is_stmt") }
     if r.basic_block { put(mut o, " basic_block") }
     if r.prologue_end { put(mut o, " prologue_end") }
@@ -75,7 +86,10 @@ fn line_table(mut o: Out, data: List[byte], t: readers.DwarfLineTable, section_s
     line(mut o, "     opcode_base: {t.opcode_base}")
     var i: int = 0
     while i < t.standard_opcode_lengths.len {
-        line(mut o, "standard_opcode_lengths[{line_opcode_name(i + 1)}] = {t.standard_opcode_lengths[i]}")
+        line(
+            mut o,
+            "standard_opcode_lengths[{line_opcode_name(i + 1)}] = {t.standard_opcode_lengths[i]}",
+        )
         i += 1
     }
     let first = if t.version >= 5 { 0 } else { 1 }
@@ -113,8 +127,15 @@ pub fn dump_line(mut o: Out, data: List[byte], s: readers.DebugSections) -> () !
     let end = start + s.line.span.length
     var pos = start
     while pos < end {
-        let t = readers.dwarf_line_read(data, readers.ByteSpan { start: pos, length: end - pos }, 8,
-            s.str.span, s.line_str.span, 100000000, 1048576)?
+        let t = readers.dwarf_line_read(
+            data,
+            readers.ByteSpan { start: pos, length: end - pos },
+            8,
+            s.str.span,
+            s.line_str.span,
+            100000000,
+            1048576,
+        )?
         line_table(mut o, data, t, start)
         pos = t.end
     }

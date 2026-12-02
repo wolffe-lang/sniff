@@ -1,4 +1,5 @@
 //! member: false
+
 // sniff-server [--non-loopback] [HOST]:PORT PROG [ARGS...] (the GDB manual's Server node): start PROG under ptrace
 // and serve it to one client at a time over the GDB remote protocol, on Linux and on PAX.
 // The protocol has no authentication: whoever connects controls PROG. So sniff-server listens on loopback
@@ -7,8 +8,12 @@ use server
 
 fn usage() {
     eprint("usage: sniff-server [--non-loopback] [HOST]:PORT PROG [ARGS...]")
-    eprint("The GDB remote protocol has no authentication: whoever connects to the port controls PROG.")
-    eprint("sniff-server listens on 127.0.0.1 (an empty HOST or localhost) unless --non-loopback is given with another HOST.")
+    eprint(
+        "The GDB remote protocol has no authentication: whoever connects to the port controls PROG.",
+    )
+    eprint(
+        "sniff-server listens on 127.0.0.1 (an empty HOST or localhost) unless --non-loopback is given with another HOST.",
+    )
 }
 
 fn main() {
@@ -29,7 +34,9 @@ fn main() {
         if "{e}" == "non_loopback_refused" {
             let parts = spec.split(":")
             let host = parts[0]
-            eprint("sniff-server: {host} is not a loopback address: the protocol has no authentication and gives whoever connects control of the program; give --non-loopback to listen there")
+            eprint(
+                "sniff-server: {host} is not a loopback address: the protocol has no authentication and gives whoever connects control of the program; give --non-loopback to listen there",
+            )
         } else {
             eprint("sniff-server: cannot listen on {spec}: {e}")
         }

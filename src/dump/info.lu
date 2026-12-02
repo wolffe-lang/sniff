@@ -39,13 +39,22 @@ fn info_target(x: InfoCtx, entry: int, value: readers.DwarfValue) -> int {
     t
 }
 
-fn info_string_span(data: List[byte], x: InfoCtx, u: InfoUnit, value: readers.DwarfValue) -> readers.ByteSpan ! DumpError {
+fn info_string_span(
+    data: List[byte],
+    x: InfoCtx,
+    u: InfoUnit,
+    value: readers.DwarfValue,
+) -> readers.ByteSpan ! DumpError {
     let form = value.form
     if form == 8 { return copy value.bytes }
     if form == 14 || form == 31 {
         let section = if form == 14 { copy x.s.str.span } else { copy x.s.line_str.span }
         if value.raw >= section.length as u64 { return invalid_index_target }
-        var c = readers.cursor(section.start + value.raw as int, section.start + section.length, 10000000)
+        var c = readers.cursor(
+            section.start + value.raw as int,
+            section.start + section.length,
+            10000000,
+        )
         return readers.cstring(data, mut c)?
     }
     if !u.has_str_table { return invalid_index_base }
@@ -61,24 +70,53 @@ fn info_is_string(form: u64) -> bool {
     form == 8 || form == 14 || form == 31 || form == 26 || form >= 37 && form <= 40
 }
 
-fn info_address(data: List[byte], x: InfoCtx, u: InfoUnit, header: readers.DwarfUnit, index: u64) -> u64 ! DumpError {
+fn info_address(
+    data: List[byte],
+    x: InfoCtx,
+    u: InfoUnit,
+    header: readers.DwarfUnit,
+    index: u64,
+) -> u64 ! DumpError {
     if !u.has_addr_base { return invalid_index_base }
     var work = readers.cursor(0, 0, 100000)
-    readers.dwarf_index_address(data, x.s.addr.span, u.addr_base, index, header.offset_size,
-        header.address_size, mut work)?
+    readers.dwarf_index_address(
+        data,
+        x.s.addr.span,
+        u.addr_base,
+        index,
+        header.offset_size,
+        header.address_size,
+        mut work,
+    )?
 }
 
 /// An attribute's address-class value: addr directly, addrx through .debug_addr.
-fn info_addr_value(data: List[byte], x: InfoCtx, u: InfoUnit, header: readers.DwarfUnit, value: readers.DwarfValue) -> u64 ! DumpError {
+fn info_addr_value(
+    data: List[byte],
+    x: InfoCtx,
+    u: InfoUnit,
+    header: readers.DwarfUnit,
+    value: readers.DwarfValue,
+) -> u64 ! DumpError {
     if value.form == 1 { return value.raw }
     info_address(data, x, u, header, value.raw)?
 }
 
-fn info_name_span(data: List[byte], x: InfoCtx, u: InfoUnit, entry: int, attribute: u64) -> readers.ByteSpan {
+fn info_name_span(
+    data: List[byte],
+    x: InfoCtx,
+    u: InfoUnit,
+    entry: int,
+    attribute: u64,
+) -> readers.ByteSpan {
     let at = info_find(x, entry, attribute)
     if at < 0 { return readers.ByteSpan { start: 0, length: -1 } }
-    if !info_is_string(x.info.attributes[at].value.form) { return readers.ByteSpan { start: 0, length: -1 } }
-    let span = info_string_span(data, x, u, x.info.attributes[at].value) else { return readers.ByteSpan { start: 0, length: -1 } }
+    if !info_is_string(x.info.attributes[at].value.form) {
+        return readers.ByteSpan { start: 0, length: -1 }
+    }
+    let span = info_string_span(data, x, u, x.info.attributes[at].value) else {
+        return readers.ByteSpan { start: 0, length: -1 }
+    }
     span
 }
 
@@ -200,7 +238,9 @@ fn info_params(data: List[byte], x: InfoCtx, u: InfoUnit, entry: int, guard: int
     var count: int = 0
     var i = entry + 1
     while i < x.info.entries.len && x.info.entries[i].depth > x.info.entries[entry].depth {
-        if x.info.entries[i].parent == entry && !x.info.entries[i].is_null && x.info.entries[i].tag == 5 {
+        if x.info.entries[i].parent == entry &&
+            !x.info.entries[i].is_null &&
+            x.info.entries[i].tag == 5 {
             let t = info_type_of(x, i)
             let text = if t >= 0 { info_type_name(data, x, u, t, guard + 1) } else { "void" }
             params = if count == 0 { text } else { params + ", " + text }
@@ -215,7 +255,9 @@ fn info_dims(x: InfoCtx, entry: int) -> str {
     var dims = ""
     var i = entry + 1
     while i < x.info.entries.len && x.info.entries[i].depth > x.info.entries[entry].depth {
-        if x.info.entries[i].parent == entry && !x.info.entries[i].is_null && x.info.entries[i].tag == 33 {
+        if x.info.entries[i].parent == entry &&
+            !x.info.entries[i].is_null &&
+            x.info.entries[i].tag == 33 {
             let count = info_find(x, i, 55)
             let upper = info_find(x, i, 47)
             if count >= 0 {
@@ -234,7 +276,10 @@ fn info_dims(x: InfoCtx, entry: int) -> str {
 
 /// C declarator order: the text before and after a declared name. A pointer
 /// to an array or function parenthesises its star: T (*)[3], void (*)().
-fn info_type_parts(data: List[byte], x: InfoCtx, u: InfoUnit, entry: int, guard: int) -> (str, str) {
+fn info_type_parts(data: List[byte], x: InfoCtx, u: InfoUnit, entry: int, guard: int) -> (
+    str,
+    str,
+) {
     if guard > 32 { return ("", "") }
     let tag = x.info.entries[entry].tag
     if tag == 15 || tag == 16 || tag == 66 {
@@ -292,8 +337,15 @@ fn info_type_name(data: List[byte], x: InfoCtx, u: InfoUnit, entry: int, guard: 
 
 /// Attributes of the loclist class (DWARF 5 Table 7.5).
 fn info_is_location_attribute(attribute: u64) -> bool {
-    attribute == 2 || attribute == 25 || attribute == 42 || attribute == 56 || attribute == 64 ||
-        attribute == 70 || attribute == 72 || attribute == 74 || attribute == 77
+    attribute == 2 ||
+        attribute == 25 ||
+        attribute == 42 ||
+        attribute == 56 ||
+        attribute == 64 ||
+        attribute == 70 ||
+        attribute == 72 ||
+        attribute == 74 ||
+        attribute == 77
 }
 
 fn info_decimal_attribute(attribute: u64) -> bool {
@@ -317,9 +369,18 @@ fn info_enum_name(n: Names, attribute: u64, v: u64) -> str {
 }
 
 fn info_is_enum_attribute(attribute: u64) -> bool {
-    attribute == 19 || attribute == 62 || attribute == 50 || attribute == 32 || attribute == 54 ||
-        attribute == 23 || attribute == 76 || attribute == 66 || attribute == 94 ||
-        attribute == 101 || attribute == 9 || attribute == 139
+    attribute == 19 ||
+        attribute == 62 ||
+        attribute == 50 ||
+        attribute == 32 ||
+        attribute == 54 ||
+        attribute == 23 ||
+        attribute == 76 ||
+        attribute == 66 ||
+        attribute == 94 ||
+        attribute == 101 ||
+        attribute == 9 ||
+        attribute == 139
 }
 
 fn info_file_path(data: List[byte], x: InfoCtx, u: InfoUnit, index: u64) -> str {
@@ -333,7 +394,9 @@ fn info_file_path(data: List[byte], x: InfoCtx, u: InfoUnit, index: u64) -> str 
     let d = x.lines[u.line].files[f].directory_index
     var dir = ""
     if t >= 5 {
-        if d < x.lines[u.line].directories.len as u64 { dir = info_text(data, x.lines[u.line].directories[d as int].name) }
+        if d < x.lines[u.line].directories.len as u64 {
+            dir = info_text(data, x.lines[u.line].directories[d as int].name)
+        }
     } else if d >= 1 && d - 1 < x.lines[u.line].directories.len as u64 {
         dir = info_text(data, x.lines[u.line].directories[(d - 1) as int].name)
     }
@@ -347,24 +410,43 @@ fn info_list_indent(depth: int) -> str {
     " ".repeat(14 + depth * 2 + 3)
 }
 
-fn info_loclist(mut o: Out, n: Names, data: List[byte], x: InfoCtx, u: InfoUnit, header: readers.DwarfUnit,
-    at: int, depth: int) -> () ! DumpError {
+fn info_loclist(
+    mut o: Out,
+    n: Names,
+    data: List[byte],
+    x: InfoCtx,
+    u: InfoUnit,
+    header: readers.DwarfUnit,
+    at: int,
+    depth: int,
+) -> () ! DumpError {
     let indent = info_list_indent(depth)
     var e = readers.cursor(at, x.s.loclists.span.start + x.s.loclists.span.length, 100000000)
     var c4 = readers.cursor(at, x.s.loc.span.start + x.s.loc.span.length, 100000000)
     var base = u.low_pc
     var first = true
     loop {
-        var r = readers.DwarfListEntry { offset: 0, end: 0, kind: 0, value1: 0, value2: 0, has_expr: false,
-            expr: readers.ByteSpan { start: 0, length: 0 } }
+        var r = readers.DwarfListEntry {
+            offset: 0,
+            end: 0,
+            kind: 0,
+            value1: 0,
+            value2: 0,
+            has_expr: false,
+            expr: readers.ByteSpan { start: 0, length: 0 },
+        }
         if header.version >= 5 {
             r = readers.dwarf_loclist_entry(data, mut e, header.address_size)?
         } else {
             r = readers.dwarf_loc4_entry(data, mut c4, header.address_size)?
-            if r.kind == readers.dwarf_list4_end { r.kind = 0 } else if r.kind == readers.dwarf_list4_base {
+            if r.kind == readers.dwarf_list4_end {
+                r.kind = 0
+            } else if r.kind == readers.dwarf_list4_base {
                 base = r.value2
                 continue
-            } else { r.kind = 4 }
+            } else {
+                r.kind = 4
+            }
         }
         if r.kind == 0 { break }
         if r.kind == 1 { base = info_address(data, x, u, header, r.value1)?; continue }
@@ -374,14 +456,23 @@ fn info_loclist(mut o: Out, n: Names, data: List[byte], x: InfoCtx, u: InfoUnit,
         if r.kind == 4 { low = wrap_add(base, r.value1); high = wrap_add(base, r.value2) }
         if r.kind == 7 { low = r.value1; high = r.value2 }
         if r.kind == 8 { low = r.value1; high = wrap_add(r.value1, r.value2) }
-        if r.kind == 2 { low = info_address(data, x, u, header, r.value1)?; high = info_address(data, x, u, header, r.value2)? }
-        if r.kind == 3 { low = info_address(data, x, u, header, r.value1)?; high = wrap_add(low, r.value2) }
+        if r.kind == 2 {
+            low = info_address(data, x, u, header, r.value1)?
+            high = info_address(data, x, u, header, r.value2)?
+        }
+        if r.kind == 3 {
+            low = info_address(data, x, u, header, r.value1)?
+            high = wrap_add(low, r.value2)
+        }
         line(mut o, "")
         put(mut o, indent)
         if r.kind == 5 {
             put(mut o, "<default>: ")
         } else {
-            put(mut o, "[{hex_address(low, header.address_size)}, {hex_address(high, header.address_size)}): ")
+            put(
+                mut o,
+                "[{hex_address(low, header.address_size)}, {hex_address(high, header.address_size)}): ",
+            )
         }
         put_expr(mut o, n, data, r.expr, header, x.s.info.span, x.arch)
         first = false
@@ -389,8 +480,15 @@ fn info_loclist(mut o: Out, n: Names, data: List[byte], x: InfoCtx, u: InfoUnit,
     if first { put(mut o, "") }
 }
 
-fn info_rnglist(mut o: Out, data: List[byte], x: InfoCtx, u: InfoUnit, header: readers.DwarfUnit, at: int,
-    depth: int) -> () ! DumpError {
+fn info_rnglist(
+    mut o: Out,
+    data: List[byte],
+    x: InfoCtx,
+    u: InfoUnit,
+    header: readers.DwarfUnit,
+    at: int,
+    depth: int,
+) -> () ! DumpError {
     let indent = info_list_indent(depth)
     var e = readers.cursor(at, x.s.rnglists.span.start + x.s.rnglists.span.length, 100000000)
     var c4 = readers.cursor(at, x.s.ranges.span.start + x.s.ranges.span.length, 100000000)
@@ -406,8 +504,14 @@ fn info_rnglist(mut o: Out, data: List[byte], x: InfoCtx, u: InfoUnit, header: r
             if r.kind == 4 { low = wrap_add(base, r.value1); high = wrap_add(base, r.value2) }
             if r.kind == 6 { low = r.value1; high = r.value2 }
             if r.kind == 7 { low = r.value1; high = wrap_add(r.value1, r.value2) }
-            if r.kind == 2 { low = info_address(data, x, u, header, r.value1)?; high = info_address(data, x, u, header, r.value2)? }
-            if r.kind == 3 { low = info_address(data, x, u, header, r.value1)?; high = wrap_add(low, r.value2) }
+            if r.kind == 2 {
+                low = info_address(data, x, u, header, r.value1)?
+                high = info_address(data, x, u, header, r.value2)?
+            }
+            if r.kind == 3 {
+                low = info_address(data, x, u, header, r.value1)?
+                high = wrap_add(low, r.value2)
+            }
         } else {
             let r = readers.dwarf_range4_entry(data, mut c4, header.address_size)?
             if r.kind == readers.dwarf_list4_end { break }
@@ -416,12 +520,24 @@ fn info_rnglist(mut o: Out, data: List[byte], x: InfoCtx, u: InfoUnit, header: r
             high = wrap_add(base, r.value2)
         }
         line(mut o, "")
-        put(mut o, "{indent}[{hex_address(low, header.address_size)}, {hex_address(high, header.address_size)})")
+        put(
+            mut o,
+            "{indent}[{hex_address(low, header.address_size)}, {hex_address(high, header.address_size)})",
+        )
     }
 }
 
-fn info_value(mut o: Out, n: Names, data: List[byte], x: InfoCtx, u: InfoUnit, header: readers.DwarfUnit,
-    entry: int, a: int, depth: int) -> () ! DumpError {
+fn info_value(
+    mut o: Out,
+    n: Names,
+    data: List[byte],
+    x: InfoCtx,
+    u: InfoUnit,
+    header: readers.DwarfUnit,
+    entry: int,
+    a: int,
+    depth: int,
+) -> () ! DumpError {
     let attribute = x.info.attributes[a].attribute
     let value = copy x.info.attributes[a].value
     let form = value.form
@@ -451,9 +567,17 @@ fn info_value(mut o: Out, n: Names, data: List[byte], x: InfoCtx, u: InfoUnit, h
         put(mut o, hex_address(wrap_add(base, value.raw), header.address_size))
     } else if readers.dwarf_info_is_reference(form) {
         let t = info_target(x, entry, value)
-        let target_offset = if t >= 0 { (x.info.entries[t].offset - x.info.info.start) as u64 } else { value.raw }
+        let target_offset = if t >= 0 {
+            (x.info.entries[t].offset - x.info.info.start) as u64
+        } else {
+            value.raw
+        }
         // ref_addr is a section offset and prints at full width.
-        if form == 16 { put(mut o, "0x{hex16(target_offset)}") } else { put(mut o, "0x{hex8(target_offset)}") }
+        if form == 16 {
+            put(mut o, "0x{hex16(target_offset)}")
+        } else {
+            put(mut o, "0x{hex8(target_offset)}")
+        }
         if t >= 0 && (attribute == 73 || attribute == 29) {
             let text = info_type_name(data, x, u, t, 0)
             put(mut o, " \"{text}\"")
@@ -470,20 +594,40 @@ fn info_value(mut o: Out, n: Names, data: List[byte], x: InfoCtx, u: InfoUnit, h
     } else if form == 34 {
         if !u.has_loclists_base { return invalid_index_base }
         var work = readers.cursor(0, 0, 100000)
-        let list = readers.dwarf_index_list(data, x.s.loclists.span, readers.dwarf_index_loclists, u.loclists_base,
-            value.raw, header.offset_size, header.address_size, mut work)?
+        let list = readers.dwarf_index_list(
+            data,
+            x.s.loclists.span,
+            readers.dwarf_index_loclists,
+            u.loclists_base,
+            value.raw,
+            header.offset_size,
+            header.address_size,
+            mut work,
+        )?
         let off = (list.start - x.s.loclists.span.start) as u64
         put(mut o, "indexed (0x{value.raw:x}) loclist = 0x{hex8(off)}: ")
         info_loclist(mut o, n, data, x, u, header, list.start, depth)?
     } else if form == 23 && attribute == 85 {
-        let section = if header.version >= 5 { copy x.s.rnglists.span } else { copy x.s.ranges.span }
+        let section = if header.version >= 5 {
+            copy x.s.rnglists.span
+        } else {
+            copy x.s.ranges.span
+        }
         put(mut o, "0x{hex8(value.raw)}")
         info_rnglist(mut o, data, x, u, header, section.start + value.raw as int, depth)?
     } else if form == 35 {
         if !u.has_rnglists_base { return invalid_index_base }
         var work = readers.cursor(0, 0, 100000)
-        let list = readers.dwarf_index_list(data, x.s.rnglists.span, readers.dwarf_index_rnglists, u.rnglists_base,
-            value.raw, header.offset_size, header.address_size, mut work)?
+        let list = readers.dwarf_index_list(
+            data,
+            x.s.rnglists.span,
+            readers.dwarf_index_rnglists,
+            u.rnglists_base,
+            value.raw,
+            header.offset_size,
+            header.address_size,
+            mut work,
+        )?
         let off = (list.start - x.s.rnglists.span.start) as u64
         put(mut o, "indexed (0x{value.raw:x}) rangelist = 0x{hex8(off)}")
         info_rnglist(mut o, data, x, u, header, list.start, depth)?
@@ -521,18 +665,44 @@ fn info_unit_ctx(data: List[byte], mut x: InfoCtx, ui: int) -> InfoUnit ! DumpEr
     let root = x.info.units[ui].first_entry
     let header = copy x.info.units[ui].header
     var u = InfoUnit {
-        low_pc: 0, str_table: readers.DwarfIndexTable { start: 0, end: 0, version: 0, offset_size: 0,
-            address_size: 0, entry_size: 0, base: 0, entries_end: 0, payload_start: 0, count: 0, kind: 0 },
-        has_str_table: false, addr_base: 0, has_addr_base: false, rnglists_base: 0,
-        has_rnglists_base: false, loclists_base: 0, has_loclists_base: false,
-        comp_dir: readers.ByteSpan { start: 0, length: 0 }, has_comp_dir: false, line: -1,
+        low_pc: 0,
+        str_table: readers.DwarfIndexTable {
+            start: 0,
+            end: 0,
+            version: 0,
+            offset_size: 0,
+            address_size: 0,
+            entry_size: 0,
+            base: 0,
+            entries_end: 0,
+            payload_start: 0,
+            count: 0,
+            kind: 0,
+        },
+        has_str_table: false,
+        addr_base: 0,
+        has_addr_base: false,
+        rnglists_base: 0,
+        has_rnglists_base: false,
+        loclists_base: 0,
+        has_loclists_base: false,
+        comp_dir: readers.ByteSpan { start: 0, length: 0 },
+        has_comp_dir: false,
+        line: -1,
     }
     if root >= x.info.units[ui].end_entry || x.info.entries[root].is_null { return u }
     let sb = info_find(x, root, 114)
     if sb >= 0 {
         var work = readers.cursor(0, 0, 10000000)
-        u.str_table = readers.dwarf_index_find(data, x.s.str_offsets.span, x.info.attributes[sb].value.raw,
-            readers.dwarf_index_str_offsets, header.offset_size, 0, mut work)?
+        u.str_table = readers.dwarf_index_find(
+            data,
+            x.s.str_offsets.span,
+            x.info.attributes[sb].value.raw,
+            readers.dwarf_index_str_offsets,
+            header.offset_size,
+            0,
+            mut work,
+        )?
         u.has_str_table = true
     }
     let ab = info_find(x, root, 115)
@@ -552,9 +722,19 @@ fn info_unit_ctx(data: List[byte], mut x: InfoCtx, ui: int) -> InfoUnit ! DumpEr
         while k < x.line_offsets.len && x.line_offsets[k] != offset { k += 1 }
         if k == x.line_offsets.len && offset < x.s.line.span.length as u64 {
             let start = x.s.line.span.start + offset as int
-            let span = readers.ByteSpan { start: start, length: x.s.line.span.start + x.s.line.span.length - start }
-            let t = readers.dwarf_line_read(data, span, header.address_size, x.s.str.span, x.s.line_str.span,
-                100000000, 1048576)?
+            let span = readers.ByteSpan {
+                start: start,
+                length: x.s.line.span.start + x.s.line.span.length - start,
+            }
+            let t = readers.dwarf_line_read(
+                data,
+                span,
+                header.address_size,
+                x.s.str.span,
+                x.s.line_str.span,
+                100000000,
+                1048576,
+            )?
             (mut x.lines).push(t)
             (mut x.line_offsets).push(offset)
         }
@@ -564,9 +744,19 @@ fn info_unit_ctx(data: List[byte], mut x: InfoCtx, ui: int) -> InfoUnit ! DumpEr
 }
 
 /// Render every unit and DIE of .debug_info with resolved attribute values.
-pub fn dump_info(mut o: Out, n: Names, data: List[byte], s: readers.DebugSections) -> () ! DumpError {
+pub fn dump_info(
+    mut o: Out,
+    n: Names,
+    data: List[byte],
+    s: readers.DebugSections,
+) -> () ! DumpError {
     line(mut o, ".debug_info contents:")
-    let parsed = readers.dwarf_info_read(data, s.info.span, s.abbrev.span, readers.dwarf_info_limits())?
+    let parsed = readers.dwarf_info_read(
+        data,
+        s.info.span,
+        s.abbrev.span,
+        readers.dwarf_info_limits(),
+    )?
     var x = InfoCtx { arch: arch_of(s), s: copy s, info: parsed, lines: [], line_offsets: [] }
     var ui: int = 0
     while ui < x.info.units.len {
@@ -574,15 +764,23 @@ pub fn dump_info(mut o: Out, n: Names, data: List[byte], s: readers.DebugSection
         let u = info_unit_ctx(data, mut x, ui)?
         let at = (header.start - s.info.span.start) as u64
         let next = (header.end - s.info.span.start) as u64
-        let length = (header.end - header.start - (if header.offset_size == 8 { 12 } else { 4 })) as u64
+        let length = (
+            header.end - header.start - (if header.offset_size == 8 { 12 } else { 4 })
+        ) as u64
         let format = if header.offset_size == 8 { "DWARF64" } else { "DWARF32" }
-        put(mut o, "0x{hex8(at)}: Compile Unit: length = {hex_offset(length, header.offset_size)}, format = {format}, ")
+        put(
+            mut o,
+            "0x{hex8(at)}: Compile Unit: length = {hex_offset(length, header.offset_size)}, format = {format}, ",
+        )
         put(mut o, "version = 0x{hex4(header.version as u64)}, ")
         if header.version >= 5 {
             let kind = name_in(n.unit_type, header.kind as u64)
             put(mut o, "unit_type = {kind}, ")
         }
-        line(mut o, "abbr_offset = 0x{hex4(header.abbrev)}, addr_size = 0x{hex2(header.address_size as u64)} (next unit at 0x{hex8(next)})")
+        line(
+            mut o,
+            "abbr_offset = 0x{hex4(header.abbrev)}, addr_size = 0x{hex2(header.address_size as u64)} (next unit at 0x{hex8(next)})",
+        )
         var e = x.info.units[ui].first_entry
         while e < x.info.units[ui].end_entry {
             line(mut o, "")

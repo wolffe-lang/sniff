@@ -108,28 +108,102 @@ fn span_text(data: List[byte], span: readers.ByteSpan) -> str {
 }
 
 fn empty_table() -> readers.DwarfIndexTable {
-    readers.DwarfIndexTable { start: 0, end: 0, version: 0, offset_size: 0, address_size: 0,
-        entry_size: 0, base: 0, entries_end: 0, payload_start: 0, count: 0, kind: 0 }
+    readers.DwarfIndexTable {
+        start: 0,
+        end: 0,
+        version: 0,
+        offset_size: 0,
+        address_size: 0,
+        entry_size: 0,
+        base: 0,
+        entries_end: 0,
+        payload_start: 0,
+        count: 0,
+        kind: 0,
+    }
 }
 
 /// A failed load.
 fn prog_failed(why: str) -> Prog {
     let none = readers.ByteSpan { start: 0, length: 0 }
-    let sec = readers.ObjectSection { span: readers.ByteSpan { start: 0, length: 0 }, address: 0, present: false }
+    let sec = readers.ObjectSection {
+        span: readers.ByteSpan { start: 0, length: 0 },
+        address: 0,
+        present: false,
+    }
     Prog {
-        err: why, path: "", data: [],
-        secs: readers.DebugSections { format: 0, info: copy sec, abbrev: copy sec, line: copy sec, str: copy sec,
-            line_str: copy sec, str_offsets: copy sec, addr: copy sec, ranges: copy sec, rnglists: copy sec,
-            loc: copy sec, loclists: copy sec, frame: copy sec, eh_frame: copy sec, types: copy sec,
-            has_split_dwarf: false, has_compact_unwind: false },
-        info: readers.DwarfInfo { info: copy none, abbrev: copy none, units: [], entries: [], attributes: [],
-            tables: [], die_count: 0, abbreviation_tables_read: 0, fuel_remaining: 0 },
-        has_info: false, units: [], files: [], file_paths: [], lines: [], funcs: [], syms: [], dsyms: [], entry: 0, pie: false, maps: [],
-        img: [], isecs: readers.DebugSections { format: 0, info: copy sec, abbrev: copy sec, line: copy sec, str: copy sec,
-            line_str: copy sec, str_offsets: copy sec, addr: copy sec, ranges: copy sec, rnglists: copy sec,
-            loc: copy sec, loclists: copy sec, frame: copy sec, eh_frame: copy sec, types: copy sec,
-            has_split_dwarf: false, has_compact_unwind: false },
-        text_addr: 0, ui_off: 0, ui_size: 0, dsym: "", interp: false, interp_path: "", build_id: copy none, build_id_addr: 0,
+        err: why,
+        path: "",
+        data: [],
+        secs: readers.DebugSections {
+            format: 0,
+            info: copy sec,
+            abbrev: copy sec,
+            line: copy sec,
+            str: copy sec,
+            line_str: copy sec,
+            str_offsets: copy sec,
+            addr: copy sec,
+            ranges: copy sec,
+            rnglists: copy sec,
+            loc: copy sec,
+            loclists: copy sec,
+            frame: copy sec,
+            eh_frame: copy sec,
+            types: copy sec,
+            has_split_dwarf: false,
+            has_compact_unwind: false,
+        },
+        info: readers.DwarfInfo {
+            info: copy none,
+            abbrev: copy none,
+            units: [],
+            entries: [],
+            attributes: [],
+            tables: [],
+            die_count: 0,
+            abbreviation_tables_read: 0,
+            fuel_remaining: 0,
+        },
+        has_info: false,
+        units: [],
+        files: [],
+        file_paths: [],
+        lines: [],
+        funcs: [],
+        syms: [],
+        dsyms: [],
+        entry: 0,
+        pie: false,
+        maps: [],
+        img: [],
+        isecs: readers.DebugSections {
+            format: 0,
+            info: copy sec,
+            abbrev: copy sec,
+            line: copy sec,
+            str: copy sec,
+            line_str: copy sec,
+            str_offsets: copy sec,
+            addr: copy sec,
+            ranges: copy sec,
+            rnglists: copy sec,
+            loc: copy sec,
+            loclists: copy sec,
+            frame: copy sec,
+            eh_frame: copy sec,
+            types: copy sec,
+            has_split_dwarf: false,
+            has_compact_unwind: false,
+        },
+        text_addr: 0,
+        ui_off: 0,
+        ui_size: 0,
+        dsym: "",
+        interp: false,
+        interp_path: "",
+        build_id: copy none,
+        build_id_addr: 0,
         uuid: [],
     }
 }
@@ -150,14 +224,20 @@ fn value_text(p: Prog, ui: int, value: readers.DwarfValue) -> str {
     if form == 14 || form == 31 {
         let section = if form == 14 { copy p.secs.str.span } else { copy p.secs.line_str.span }
         if value.raw >= section.length as u64 { return "" }
-        var c = readers.cursor(section.start + value.raw as int, section.start + section.length, 10000000)
+        var c = readers.cursor(
+            section.start + value.raw as int,
+            section.start + section.length,
+            10000000,
+        )
         let span = readers.cstring(p.data, mut c) else { return "" }
         return span_text(p.data, span)
     }
     if !is_string_form(form) { return "" }
     if !p.units[ui].has_str_table { return "" }
     var work = readers.cursor(0, 0, 100000)
-    let offset = readers.dwarf_index_raw(p.data, p.units[ui].str_table, value.raw, mut work) else { return "" }
+    let offset = readers.dwarf_index_raw(p.data, p.units[ui].str_table, value.raw, mut work) else {
+        return ""
+    }
     let section = copy p.secs.str.span
     if offset >= section.length as u64 { return "" }
     var c = readers.cursor(section.start + offset as int, section.start + section.length, 10000000)
@@ -177,8 +257,15 @@ fn value_addr(p: Prog, ui: int, value: readers.DwarfValue) -> u64 {
     if value.form == 1 { return value.raw }
     if !p.units[ui].has_addr_base { return 0 }
     var work = readers.cursor(0, 0, 100000)
-    let a = readers.dwarf_index_address(p.data, p.secs.addr.span, p.units[ui].addr_base,
-        value.raw, p.units[ui].offset_size, p.units[ui].address_size, mut work) else { return 0 }
+    let a = readers.dwarf_index_address(
+        p.data,
+        p.secs.addr.span,
+        p.units[ui].addr_base,
+        value.raw,
+        p.units[ui].offset_size,
+        p.units[ui].address_size,
+        mut work,
+    ) else { return 0 }
     a
 }
 
@@ -194,7 +281,9 @@ fn attr_ref(p: Prog, e: int, attribute: u64) -> int {
     let at = attr_at(p, e, attribute)
     if at < 0 { return -1 }
     var fuel: int = 1000
-    let t = readers.dwarf_info_target(p.info, e, p.info.attributes[at].value, mut fuel) else { return -1 }
+    let t = readers.dwarf_info_target(p.info, e, p.info.attributes[at].value, mut fuel) else {
+        return -1
+    }
     t
 }
 
@@ -221,10 +310,13 @@ fn line_file_name(data: List[byte], t: readers.DwarfLineTable, u: Unit, index: i
     let d = entry.directory_index as int
     if t.version >= 5 {
         if d > 0 && d < t.directories.len { dir = span_text(data, t.directories[d].name) }
-    } else {
-        if d > 0 && d - 1 < t.directories.len { dir = span_text(data, t.directories[d - 1].name) }
+    } else if d > 0 && d - 1 < t.directories.len {
+        dir = span_text(data, t.directories[d - 1].name)
     }
-    (line_file_shown(t.version, d, name, dir, u.comp_dir), line_file_path(t.version, d, name, dir, u.comp_dir))
+    (
+        line_file_shown(t.version, d, name, dir, u.comp_dir),
+        line_file_path(t.version, d, name, dir, u.comp_dir),
+    )
 }
 
 /// Where the session reads a line table's file from (its arguments as line_file_shown's): a relative name or
@@ -263,15 +355,32 @@ fn intern_file(mut p: Prog, name: str, path: str) -> int {
 fn unit_bases(data: List[byte], p: Prog, ui: int, root: int) -> Unit {
     let header = copy p.info.units[ui].header
     var u = Unit {
-        root: root, end: p.info.units[ui].end_entry, name: "", comp_dir: "", str_table: empty_table(),
-        has_str_table: false, addr_base: 0, has_addr_base: false, version: header.version,
-        address_size: header.address_size, offset_size: header.offset_size, files_first: 0, files_count: 0,
+        root: root,
+        end: p.info.units[ui].end_entry,
+        name: "",
+        comp_dir: "",
+        str_table: empty_table(),
+        has_str_table: false,
+        addr_base: 0,
+        has_addr_base: false,
+        version: header.version,
+        address_size: header.address_size,
+        offset_size: header.offset_size,
+        files_first: 0,
+        files_count: 0,
     }
     let sb = attr_at(p, root, 114)
     if sb >= 0 {
         var work = readers.cursor(0, 0, 10000000)
-        let t = readers.dwarf_index_find(data, p.secs.str_offsets.span, p.info.attributes[sb].value.raw,
-            readers.dwarf_index_str_offsets, header.offset_size, 0, mut work) else { return u }
+        let t = readers.dwarf_index_find(
+            data,
+            p.secs.str_offsets.span,
+            p.info.attributes[sb].value.raw,
+            readers.dwarf_index_str_offsets,
+            header.offset_size,
+            0,
+            mut work,
+        ) else { return u }
         u.str_table = t
         u.has_str_table = true
     }
@@ -338,11 +447,25 @@ pub fn sort_lines(mut lines: List[LineEnt]) {
                 var k = lo
                 while x < mid && y < hi {
                     // the right row first only when it orders strictly before the left one
-                    if line_order(lines[a[y]], lines[a[x]]) { b[k] = a[y]; y += 1 } else { b[k] = a[x]; x += 1 }
+                    if line_order(lines[a[y]], lines[a[x]]) {
+                        b[k] = a[y]
+                        y += 1
+                    } else {
+                        b[k] = a[x]
+                        x += 1
+                    }
                     k += 1
                 }
-                while x < mid { b[k] = a[x]; x += 1; k += 1 }
-                while y < hi { b[k] = a[y]; y += 1; k += 1 }
+                while x < mid {
+                    b[k] = a[x]
+                    x += 1
+                    k += 1
+                }
+                while y < hi {
+                    b[k] = a[y]
+                    y += 1
+                    k += 1
+                }
                 (mut next).push(hi)
                 r += 2
             } else {
@@ -373,7 +496,7 @@ pub fn elf_code_symbol(info: u64, value: u64, shndx: u64, exec: bool) -> bool {
     if value == 0 || shndx == 0 { return false }
     let kind = info & 15
     if kind == 2 { return true }
-    kind == 0 && (info >> 4) == 1 && exec
+    kind == 0 && info >> 4 == 1 && exec
 }
 
 /// Read the ELF file at path and build the session's view of it. A program
@@ -382,7 +505,11 @@ fn prog_load(path: str) -> Prog {
     let size = fs_size(path) else |err| { return prog_failed("cannot read {path}: {err}") }
     if size > 268435456 { return prog_failed("{path} is too large") }
     let data = fs_read_bytes(path) else |err| { return prog_failed("cannot read {path}: {err}") }
-    if data.len >= 4 && data[0] as int == 207 && data[1] as int == 250 && data[2] as int == 237 && data[3] as int == 254 {
+    if data.len >= 4 &&
+        data[0] as int == 207 &&
+        data[1] as int == 250 &&
+        data[2] as int == 237 &&
+        data[3] as int == 254 {
         return prog_load_macho(path, data)
     }
     let elf = readers.elf_read(data, 131072, 1048576, 100000000) else |err| {
@@ -395,14 +522,16 @@ fn prog_load(path: str) -> Prog {
     var m: int = 0
     while m < elf.sections.len {
         let sec = copy elf.sections[m]
-        if (sec.flags & 2) != 0 && sec.kind != 8 && sec.size > 0 {
+        if sec.flags & 2 != 0 && sec.kind != 8 && sec.size > 0 {
             (mut p.maps).push(SecMap { addr: sec.address, off: sec.offset, size: sec.size })
         }
-        if span_text(data, sec.name) == ".note.gnu.build-id" && sec.size >= 16 && sec.offset + sec.size <= data.len as u64 {
+        if span_text(data, sec.name) == ".note.gnu.build-id" &&
+            sec.size >= 16 &&
+            sec.offset + sec.size <= data.len as u64 {
             // namesz, descsz, type, the name padded to 4, then the descriptor
             let at = sec.offset as int
-            let namesz = (data[at] as int) | (data[at + 1] as int << 8)
-            let descsz = (data[at + 4] as int) | (data[at + 5] as int << 8)
+            let namesz = data[at] as int | data[at + 1] as int << 8
+            let descsz = data[at + 4] as int | data[at + 5] as int << 8
             let rel = 12 + (namesz + 3) / 4 * 4
             if rel + descsz <= sec.size as int {
                 p.build_id = readers.ByteSpan { start: at + rel, length: descsz }
@@ -413,8 +542,11 @@ fn prog_load(path: str) -> Prog {
             p.interp = true
             // the path, without its terminating zero
             var n = 0
-            while n < sec.size as int && sec.offset as int + n < data.len && data[sec.offset as int + n] as int != 0 { n += 1 }
-            p.interp_path = span_text(data, readers.ByteSpan { start: sec.offset as int, length: n })
+            while n < sec.size as int &&
+                sec.offset as int + n < data.len &&
+                data[sec.offset as int + n] as int != 0 { n += 1 }
+            p.interp_path = span_text(data, readers.
+                ByteSpan { start: sec.offset as int, length: n })
         }
         m += 1
     }
@@ -422,11 +554,12 @@ fn prog_load(path: str) -> Prog {
     var i: int = 0
     while i < elf.symbols.len {
         let s = copy elf.symbols[i]
-        let exec = s.section_index < elf.sections.len as u64 && (elf.sections[s.section_index as int].flags & 4) != 0
+        let exec = s.section_index < elf.sections.len as u64 &&
+            elf.sections[s.section_index as int].flags & 4 != 0
         if elf_code_symbol(s.info, s.value, s.section_index, exec) {
             (mut p.syms).push(Sym { name: span_text(data, s.name), addr: s.value, size: s.size })
         }
-        if (s.info & 15) == 1 && s.value != 0 && s.section_index != 0 && s.size > 0 {
+        if s.info & 15 == 1 && s.value != 0 && s.section_index != 0 && s.size > 0 {
             (mut p.dsyms).push(Sym { name: span_text(data, s.name), addr: s.value, size: s.size })
         }
         i += 1
@@ -444,7 +577,12 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
     let secs = readers.object_sections(p.data) else |err| { return }
     p.secs = copy secs
     if !secs.info.present || secs.info.span.length == 0 { return }
-    let info = readers.dwarf_info_read(p.data, secs.info.span, secs.abbrev.span, readers.dwarf_info_limits()) else |err| {
+    let info = readers.dwarf_info_read(
+        p.data,
+        secs.info.span,
+        secs.abbrev.span,
+        readers.dwarf_info_limits(),
+    ) else |err| {
         p.err = "dwarf: {err}"
         return
     }
@@ -468,9 +606,19 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
                 let offset = p.info.attributes[sl].value.raw
                 if offset < secs.line.span.length as u64 {
                     let start = secs.line.span.start + offset as int
-                    let span = readers.ByteSpan { start: start, length: secs.line.span.start + secs.line.span.length - start }
-                    let table = readers.dwarf_line_read(p.data, span, u.address_size, secs.str.span, secs.line_str.span,
-                        100000000, 1048576) else |err| {
+                    let span = readers.ByteSpan {
+                        start: start,
+                        length: secs.line.span.start + secs.line.span.length - start,
+                    }
+                    let table = readers.dwarf_line_read(
+                        p.data,
+                        span,
+                        u.address_size,
+                        secs.str.span,
+                        secs.line_str.span,
+                        100000000,
+                        1048576,
+                    ) else |err| {
                         p.err = "line table: {err}"
                         return
                     }
@@ -485,7 +633,12 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
                         // each file of the table is named and interned once
                         while fmap.len <= row.file as int { (mut fmap).push(0 - 1) }
                         if fmap[row.file as int] < 0 {
-                            let (fname, fpath) = line_file_name(p.data, table, p.units[ui], row.file as int)
+                            let (fname, fpath) = line_file_name(
+                                p.data,
+                                table,
+                                p.units[ui],
+                                row.file as int,
+                            )
                             fmap[row.file as int] = intern_file(mut p, fname, fpath)
                         }
                         let fi = fmap[row.file as int]
@@ -496,15 +649,26 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
                             seq_open = false
                         } else {
                             let changed = !seq_open || row.line != prev_line
-                            has_nz = if changed { row.discriminator != 0 } else { has_nz || row.discriminator != 0 }
+                            has_nz = if changed {
+                                row.discriminator != 0
+                            } else {
+                                has_nz || row.discriminator != 0
+                            }
                             drop = seq_open && !changed && row.file == prev_file && has_nz
                             prev_line = row.line
                             prev_file = row.file
                             seq_open = true
                         }
                         if drop { r += 1; continue }
-                        (mut p.lines).push(LineEnt { addr: row.address, file: fi, line: row.line as int,
-                            stmt: row.is_stmt, prologue_end: row.prologue_end, end_seq: row.end_sequence, ord: p.lines.len })
+                        (mut p.lines).push(LineEnt {
+                            addr: row.address,
+                            file: fi,
+                            line: row.line as int,
+                            stmt: row.is_stmt,
+                            prologue_end: row.prologue_end,
+                            end_seq: row.end_sequence,
+                            ord: p.lines.len,
+                        })
                         r += 1
                     }
                 }
@@ -527,14 +691,25 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
                 let low = value_addr(p, un, p.info.attributes[lo].value)
                 let hv = copy p.info.attributes[hi].value
                 var high = hv.raw
-                if hv.form != 1 && hv.form != 27 && !(hv.form >= 41 && hv.form <= 44) { high = low + hv.raw }
-                else { high = value_addr(p, un, hv) }
+                if hv.form != 1 && hv.form != 27 && !(hv.form >= 41 && hv.form <= 44) {
+                    high = low + hv.raw
+                } else {
+                    high = value_addr(p, un, hv)
+                }
                 var name = qualified_name(p, un, e)
                 var file = -1
                 let df = attr_uint(p, e, 58, 0)
                 let line = attr_uint(p, e, 59, 0) as int
                 if name.len() > 0 {
-                    (mut p.funcs).push(Func { name: name, low: low, high: high, file: file, line: line, die: e, unit: un })
+                    (mut p.funcs).push(Func {
+                        name: name,
+                        low: low,
+                        high: high,
+                        file: file,
+                        line: line,
+                        die: e,
+                        unit: un,
+                    })
                 }
             }
         }
@@ -554,7 +729,6 @@ fn subprogram_entries(info: readers.DwarfInfo) -> List[int] {
     }
     out
 }
-
 
 fn path_base_name(path: str) -> str {
     let bytes = path.bytes()
@@ -577,7 +751,9 @@ fn sym_order(a: Sym, b: Sym) -> bool { a.addr <= b.addr }
 /// lines and subprograms. A dSYM whose UUID differs is refused by name (dsym_uuid_mismatch);
 /// a missing dSYM leaves the image's own debug sections, if any, and else symbols only.
 fn prog_load_macho(path: str, data: List[byte]) -> Prog {
-    let mach = readers.macho_read(data, 100000000) else |err| { return prog_failed("{path}: not in executable format: {err}") }
+    let mach = readers.macho_read(data, 100000000) else |err| {
+        return prog_failed("{path}: not in executable format: {err}")
+    }
     var p = prog_failed("")
     p.path = path
     p.pie = true
@@ -595,7 +771,10 @@ fn prog_load_macho(path: str, data: List[byte]) -> Prog {
         }
         let nm = span_text(data, sec.name)
         if nm == "__text" { text_index = m }
-        if nm == "__unwind_info" && sec.has_file_data { p.ui_off = sec.file_offset as int; p.ui_size = sec.size as int }
+        if nm == "__unwind_info" && sec.has_file_data {
+            p.ui_off = sec.file_offset as int
+            p.ui_size = sec.size as int
+        }
         m += 1
     }
     p.text_addr = 4294967296
@@ -605,12 +784,21 @@ fn prog_load_macho(path: str, data: List[byte]) -> Prog {
         let name = span_text(data, sy.name)
         if name == "__mh_execute_header" { p.text_addr = sy.value }
         // defined in a section (N_SECT), not a debugging entry, and in __text
-        if (sy.kind & 224) == 0 && (sy.kind & 14) == 14 && sy.section as int == text_index + 1 && sy.value != 0 {
+        if sy.kind & 224 == 0 &&
+            sy.kind & 14 == 14 &&
+            sy.section as int == text_index + 1 &&
+            sy.value != 0 {
             if !name.starts_with("ltmp") && !name.starts_with("l_") {
                 let shown = name.strip_prefix("_") else { name }
                 (mut p.syms).push(Sym { name: shown, addr: sy.value, size: 0 })
             }
-        } else if (sy.kind & 224) == 0 && (sy.kind & 14) == 14 && sy.section != 0 && sy.value != 0 && !name.starts_with("ltmp") && !name.starts_with("l_") && name != "__mh_execute_header" {
+        } else if sy.kind & 224 == 0 &&
+            sy.kind & 14 == 14 &&
+            sy.section != 0 &&
+            sy.value != 0 &&
+            !name.starts_with("ltmp") &&
+            !name.starts_with("l_") &&
+            name != "__mh_execute_header" {
             let shown = name.strip_prefix("_") else { name }
             (mut p.dsyms).push(Sym { name: shown, addr: sy.value, size: 0 })
         }
@@ -621,12 +809,16 @@ fn prog_load_macho(path: str, data: List[byte]) -> Prog {
     // a Mach-O data symbol runs to the next one
     var d = 0
     while d + 1 < p.dsyms.len {
-        if p.dsyms[d + 1].addr > p.dsyms[d].addr { p.dsyms[d].size = p.dsyms[d + 1].addr - p.dsyms[d].addr }
+        if p.dsyms[d + 1].addr > p.dsyms[d].addr {
+            p.dsyms[d].size = p.dsyms[d + 1].addr - p.dsyms[d].addr
+        }
         d += 1
     }
     // the linker records no sizes: a symbol runs to the next one, the last to the end of __text
     var text_end: u64 = 0
-    if text_index >= 0 { text_end = mach.sections[text_index].address + mach.sections[text_index].size }
+    if text_index >= 0 {
+        text_end = mach.sections[text_index].address + mach.sections[text_index].size
+    }
     i = 0
     while i < p.syms.len {
         var next = text_end
@@ -646,8 +838,12 @@ fn prog_load_macho(path: str, data: List[byte]) -> Prog {
         if isecs.info.present && isecs.info.span.length > 0 { load_dwarf(mut p, data) }
         return p
     }
-    let dobj = readers.macho_read(dsym, 100000000) else |err| { return prog_failed("{companion}: not in dSYM format: {err}") }
-    readers.macho_match_uuid(data, mach, dsym, dobj) else |err| { return prog_failed("{path}: {err} ({companion})") }
+    let dobj = readers.macho_read(dsym, 100000000) else |err| {
+        return prog_failed("{companion}: not in dSYM format: {err}")
+    }
+    readers.macho_match_uuid(data, mach, dsym, dobj) else |err| {
+        return prog_failed("{path}: {err} ({companion})")
+    }
     p.dsym = companion
     load_dwarf(mut p, dsym)
     p
@@ -665,7 +861,9 @@ fn file_bytes_at(p: Prog, addr: u64, n: int) -> List[byte] {
                 let at = (m.off + (addr - m.addr) + k) as int
                 if p.img.len > 0 {
                     if at < p.img.len { (mut out).push(p.img[at]) }
-                } else if at < p.data.len { (mut out).push(p.data[at]) }
+                } else if at < p.data.len {
+                    (mut out).push(p.data[at])
+                }
                 k += 1
             }
             return out

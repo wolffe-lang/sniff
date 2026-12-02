@@ -42,10 +42,13 @@ pub error ClientError = {
 /// What sniff tells the stub it supports (General Query Packets, qSupported): the two stop reasons,
 /// vCont's list of actions, and that it reads x86-64 XML descriptions.
 pub const sniff_features: str = "swbreak+;hwbreak+;vContSupported+;xmlRegisters=i386"
+
 /// How much of an annex one qXfer read asks for.
 pub const annex_chunk: int = 4096
+
 /// The most annexes one description may name.
 pub const annex_cap: int = 16
+
 /// The bounded all-stop thread list; every identity is a positive plain remote ID.
 pub const thread_cap: int = 1024
 
@@ -62,7 +65,11 @@ pub fn thread_ids(ids: List[str], current: str) -> (List[int], int) ! ClientErro
         for number in numbers { if number == value as int { return bad_reply } }
         (mut numbers).push(value as int)
     }
-    let selected = if current == "" { numbers[0] as u64 } else { parse_hex(current.bytes()) else { return bad_reply } }
+    let selected = if current == "" {
+        numbers[0] as u64
+    } else {
+        parse_hex(current.bytes()) else { return bad_reply }
+    }
     var at = 0 - 1
     var i = 0
     while i < numbers.len {
@@ -76,8 +83,10 @@ pub fn thread_ids(ids: List[str], current: str) -> (List[int], int) ! ClientErro
 /// A stop reply's kind: the target stopped with a signal (`T` or `S`), exited (`W`), or was ended by
 /// a signal (`X`).
 pub const stop_signal: int = 1
+
 /// `W AA`: the process exited with status AA.
 pub const stop_exited: int = 2
+
 /// `X AA`: the process ended with signal AA.
 pub const stop_killed: int = 3
 
@@ -189,7 +198,15 @@ pub fn parse_stop(d: List[byte]) -> Stop ! ClientError {
     var s = no_stop()
     let num = hex_int(text_of([d[1], d[2]]))?
     s.code = num
-    if k == 87 { s.kind = stop_exited } else if k == 88 { s.kind = stop_killed } else if k == 83 || k == 84 { s.kind = stop_signal } else { return bad_stop }
+    if k == 87 {
+        s.kind = stop_exited
+    } else if k == 88 {
+        s.kind = stop_killed
+    } else if k == 83 || k == 84 {
+        s.kind = stop_signal
+    } else {
+        return bad_stop
+    }
     if k != 84 { return s }
     for pair in split(text_of(from(d, 3)), 59) {
         if pair == "" { continue }
@@ -227,7 +244,10 @@ fn fetch_annex(mut l: Link, name: str) -> str ! ClientError {
     var off: int = 0
     var more = true
     while more {
-        let r = request_binary(mut l, "qXfer:features:read:{name}:{hex_u64(off as u64)},{hex_u64(annex_chunk as u64)}")?
+        let r = request_binary(
+            mut l,
+            "qXfer:features:read:{name}:{hex_u64(off as u64)},{hex_u64(annex_chunk as u64)}",
+        )?
         if r.len == 0 { return unsupported }
         let first = r[0] as int
         if first == 69 && reply_kind(r) != reply_data { return stub_error }
@@ -335,7 +355,7 @@ pub fn reg_in(t: Target, regs: List[byte], unread: List[bool], name: str) -> u64
     var i = size - 1
     while i >= 0 {
         if unread[off + i] { return no_register }
-        v = (v << 8) | (regs[off + i] as int as u64)
+        v = v << 8 | regs[off + i] as int as u64
         i -= 1
     }
     v
@@ -359,7 +379,7 @@ pub fn read_mem(t: Target, addr: u64, len: int) -> List[byte] ! ClientError {
     while more && done < len {
         var n = len - done
         if n > step { n = step }
-        let a = addr + (done as u64)
+        let a = addr + done as u64
         let r = ask(t.link, "m{hex_u64(a)},{hex_u64(n as u64)}", false)?
         if r.len == 0 { return stub_error }
         if reply_kind(r) == reply_error || reply_kind(r) == reply_error_text { return stub_error }
@@ -371,7 +391,7 @@ pub fn read_mem(t: Target, addr: u64, len: int) -> List[byte] ! ClientError {
     var k: int = 0
     while k < t.bp_addrs.len {
         let at = t.bp_addrs[k]
-        if at >= addr && at < addr + (out.len as u64) {
+        if at >= addr && at < addr + out.len as u64 {
             out[(at - addr) as int] = t.bp_bytes[k]
         }
         k += 1
@@ -522,9 +542,23 @@ pub fn start(take l: Link) -> Target ! ClientError {
     let none_f: List[bool] = []
     let none_a: List[u64] = []
     let none_c: List[byte] = []
-    var t = Target { link: link, features: f, packet_size: size, vcont: vc, desc: desc, annexes: names, threads: none_s,
-                     current: "", stop: stop, regs: none_b, unread: none_f, regs_fresh: false, bp_addrs: none_a,
-                     bp_bytes: none_c, console: "" }
+    var t = Target {
+        link: link,
+        features: f,
+        packet_size: size,
+        vcont: vc,
+        desc: desc,
+        annexes: names,
+        threads: none_s,
+        current: "",
+        stop: stop,
+        regs: none_b,
+        unread: none_f,
+        regs_fresh: false,
+        bp_addrs: none_a,
+        bp_bytes: none_c,
+        console: "",
+    }
     read_threads(mut t)?
     let qc = request(mut t.link, "qC")?
     if qc.len > 2 && qc[0] as int == 81 && qc[1] as int == 67 { t.current = text_of(from(qc, 2)) }
@@ -553,8 +587,8 @@ pub fn detach(take t: Target) -> () ! ClientError {
 /// closes it first.
 pub fn kill(take t: Target) -> () ! ClientError {
     var x = t
-    send(mut x.link, "k") else { }
-    shut(x.link) else { }
+    send(mut x.link, "k") else {}
+    shut(x.link) else {}
 }
 
 /// `disconnect`: close the connection and send nothing; the target stays stopped (Connecting).

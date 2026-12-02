@@ -45,7 +45,7 @@ fn name_after(a: str, b: str) -> bool {
     let y = b.bytes()
     var i = 0
     while i < x.len && i < y.len {
-        if x[i] != y[i] { return (x[i] as int) > (y[i] as int) }
+        if x[i] != y[i] { return x[i] as int > y[i] as int }
         i += 1
     }
     x.len > y.len
@@ -65,8 +65,8 @@ fn sym_print_name(name: str) -> str {
     }
     let b = t.bytes()
     var i = b.len - 1
-    while i >= 0 && (b[i] as int) >= 48 && (b[i] as int) <= 57 { i -= 1 }
-    if i >= 0 && i < b.len - 1 && (b[i] as int) == 46 { t = str_upto(t, i) }
+    while i >= 0 && b[i] as int >= 48 && b[i] as int <= 57 { i -= 1 }
+    if i >= 0 && i < b.len - 1 && b[i] as int == 46 { t = str_upto(t, i) }
     if cold { t = "{t}[cold]" }
     t
 }
@@ -81,9 +81,12 @@ fn sym_at(p: Prog, addr: u64) -> int {
     var i = 0
     while i < p.syms.len {
         let s = p.syms[i].addr
-        if s <= addr && (addr < s + p.syms[i].size || (p.syms[i].size == 0 && best < 0)) {
-            if best < 0 || p.syms[best].addr < s { best = i }
-            else if p.syms[best].addr == s && name_after(p.syms[i].name, p.syms[best].name) { best = i }
+        if s <= addr && (addr < s + p.syms[i].size || p.syms[i].size == 0 && best < 0) {
+            if best < 0 || p.syms[best].addr < s {
+                best = i
+            } else if p.syms[best].addr == s && name_after(p.syms[i].name, p.syms[best].name) {
+                best = i
+            }
         }
         i += 1
     }
@@ -115,7 +118,7 @@ fn rd64(s: Session, addr: u64) -> u64 ! {unreadable} {
     var v: u64 = 0
     var i = 0
     while i < 8 {
-        v = v | ((r.data[i] as int as u64) << (8 * i as u64))
+        v = v | r.data[i] as int as u64 << 8 * i as u64
         i += 1
     }
     v
@@ -130,15 +133,19 @@ fn byte_at(s: Session, addr: u64) -> int {
 /// The frame-pointer fallback's rule (x86-64) for a frame whose return address is at the stack pointer: a
 /// function's first instruction, or its ret. cfa = rsp + 8, and rbp is still the caller's.
 pub const unwind_at_entry: int = 1
+
 /// The fallback's rule just past a function's `push %rbp`: cfa = rsp + 16, the caller's rbp at rsp.
 pub const unwind_after_push: int = 2
+
 /// The fallback's rule anywhere else in a function: the frame pointer's chain, cfa = rbp + 16.
 pub const unwind_frame_pointer: int = 3
 
 /// What the unwind does after a frame (unwind_after): take the caller as the next frame,
 pub const unwind_go_on: int = 10
+
 /// stop with this frame the outermost,
 pub const unwind_stop: int = 11
+
 /// or show the caller, whose pc is 0, as the outermost frame.
 pub const unwind_last_zero: int = 12
 
@@ -146,7 +153,13 @@ pub const unwind_last_zero: int = 12
 /// (backtrace past-entry; both off by default, the GDB manual's Backtrace), before any caller; stop when there is no
 /// caller; show a caller at pc 0 as the outermost frame where the oracle shows it (zero_shown: measured, the pinned
 /// gdb at QEMU's reset vector shows `0x0000000000000000 in ?? ()` as frame 1), else stop there; otherwise go on.
-pub fn unwind_after(at_main: bool, at_entry: bool, caller_ok: bool, caller_pc: u64, zero_shown: bool) -> int {
+pub fn unwind_after(
+    at_main: bool,
+    at_entry: bool,
+    caller_ok: bool,
+    caller_pc: u64,
+    zero_shown: bool,
+) -> int {
     if at_main || at_entry || !caller_ok { return unwind_stop }
     if caller_pc == 0 { return if zero_shown { unwind_last_zero } else { unwind_stop } }
     unwind_go_on
@@ -203,11 +216,21 @@ fn unwind_fp_x86(s: Session, f: Frame, in_code: bool) -> Frame ! {no_caller} {
     var push_at: u64 = 0
     if start != 0 {
         var a = start + s.base
-        if byte_at(s, a) == 243 && byte_at(s, a + 1) == 15 && byte_at(s, a + 2) == 30 && byte_at(s, a + 3) == 250 { a += 4 }
+        if byte_at(s, a) == 243 &&
+            byte_at(s, a + 1) == 15 &&
+            byte_at(s, a + 2) == 30 &&
+            byte_at(s, a + 3) == 250 {
+            a += 4
+        }
         if byte_at(s, a) == 85 { push_at = a }
     }
     let at_ret = in_code && byte_at(s, pc) == 195
-    let rule = fallback_rule(in_code, at_ret, push_at != 0 && pc <= push_at, push_at != 0 && pc == push_at + 1)
+    let rule = fallback_rule(
+        in_code,
+        at_ret,
+        push_at != 0 && pc <= push_at,
+        push_at != 0 && pc == push_at + 1,
+    )
     var cfa: u64 = rbp + 16
     var saved_rbp_at: u64 = rbp
     var rbp_saved = true
@@ -226,15 +249,27 @@ fn unwind_fp_x86(s: Session, f: Frame, in_code: bool) -> Frame ! {no_caller} {
     }
     regs[7] = cfa
     regs[16] = ra
-    Frame { pc: ra, cfa: cfa, regs: regs, func: -1, fallback: true, cfa_ok: true, basis: "frame-pointer" }
+    Frame {
+        pc: ra,
+        cfa: cfa,
+        regs: regs,
+        func: -1,
+        fallback: true,
+        cfa_ok: true,
+        basis: "frame-pointer",
+    }
 }
 
 /// The frame-pointer unwind for this machine; arm64 also uses compact unwind and its prologue analysis.
 #[cfg(target = "x86_64-unknown-linux-gnu")]
-fn unwind_fp(s: Session, f: Frame, level: int, in_code: bool) -> Frame ! {no_caller} { unwind_fp_x86(s, f, in_code) }
+fn unwind_fp(s: Session, f: Frame, level: int, in_code: bool) -> Frame ! {no_caller} {
+    unwind_fp_x86(s, f, in_code)
+}
 
 #[cfg(target = "aarch64-apple-darwin")]
-fn unwind_fp(s: Session, f: Frame, level: int, in_code: bool) -> Frame ! {no_caller} { unwind_arm64(s, f, level) }
+fn unwind_fp(s: Session, f: Frame, level: int, in_code: bool) -> Frame ! {no_caller} {
+    unwind_arm64(s, f, level)
+}
 
 /// Unwind through the CFI rules of fde. The CFA of frame f is filled in.
 fn unwind_cfi(s: Session, f: Frame, fi: int, lookup: u64) -> Frame ! {no_caller} {
@@ -249,14 +284,28 @@ fn unwind_lib(s: Session, f: Frame, li: int, fi: int, lookup: u64) -> Frame ! {n
 }
 
 /// Unwind frame f by the rules fde gives at file address file_pc, in a file whose load bias is base.
-fn unwind_rules(s: Session, f: Frame, fdata: List[byte], fde: CfiFde, file_pc: u64, base: u64) -> Frame ! {no_caller} {
+fn unwind_rules(
+    s: Session,
+    f: Frame,
+    fdata: List[byte],
+    fde: CfiFde,
+    file_pc: u64,
+    base: u64,
+) -> Frame ! {no_caller} {
     let r = cfi_rules(fdata, fde, file_pc)
     let cols = platform.arch_cfi_cols()
     let ra = platform.arch_ra_col()
     let sp_col = platform.arch_sp_col()
     var cfa: u64 = 0
     if r.cfa_is_expr {
-        let ctx = EvalCtx { regs: copy f.regs, frame_base: 0, has_frame_base: false, cfa: 0, has_cfa: false, base: base }
+        let ctx = EvalCtx {
+            regs: copy f.regs,
+            frame_base: 0,
+            has_frame_base: false,
+            cfa: 0,
+            has_cfa: false,
+            base: base,
+        }
         let l = expr_eval(fdata, r.cfa_expr, ctx, s)
         if l.kind != loc_memory { return no_caller }
         cfa = l.value
@@ -285,7 +334,15 @@ fn unwind_rules(s: Session, f: Frame, fdata: List[byte], fde: CfiFde, file_pc: u
     if !ra_known { return no_caller }
     regs[sp_col] = cfa
     regs[platform.arch_ncols() - 1] = regs[ra]
-    Frame { pc: regs[ra], cfa: cfa, regs: regs, func: -1, fallback: false, cfa_ok: true, basis: "cfi" }
+    Frame {
+        pc: regs[ra],
+        cfa: cfa,
+        regs: regs,
+        func: -1,
+        fallback: false,
+        cfa_ok: true,
+        basis: "cfi",
+    }
 }
 
 /// Compute the stack of the stopped child. Stops after the frame of main (backtrace past-main off) or of the entry
@@ -299,7 +356,15 @@ fn compute_frames(mut s: Session) {
     let regs = dwarf_regs(raw)
     if regs.len != platform.arch_ncols() { return }
     if s.cfi.len == 0 { s.cfi = cfi_build(s.prog) }
-    var f = Frame { pc: platform.arch_frame_pc(regs), cfa: 0, regs: regs, func: -1, fallback: false, cfa_ok: false, basis: "cfi" }
+    var f = Frame {
+        pc: platform.arch_frame_pc(regs),
+        cfa: 0,
+        regs: regs,
+        func: -1,
+        fallback: false,
+        cfa_ok: false,
+        basis: "cfi",
+    }
     let stop_at = main_addr(s.prog)
     var level = 0
     while level < 4096 {
@@ -317,7 +382,11 @@ fn compute_frames(mut s: Session) {
         } else {
             // a pc in a shared library: the library's own CFI, else the frame-pointer fallback
             let li = if in_image(s.prog, file_pc) { 0 - 1 } else { lib_at(mut s, lookup) }
-            let lfi = if li >= 0 { cfi_find(s.libs[li].cfi, file_or_zero(lookup, s.libs[li].base)) } else { 0 - 1 }
+            let lfi = if li >= 0 {
+                cfi_find(s.libs[li].cfi, file_or_zero(lookup, s.libs[li].base))
+            } else {
+                0 - 1
+            }
             if lfi >= 0 {
                 f.fallback = false
                 f.basis = "cfi"
@@ -333,7 +402,13 @@ fn compute_frames(mut s: Session) {
         if next_ok { f.cfa = caller.cfa; f.cfa_ok = true }
         (mut s.frames).push(copy f)
         let gdb = gdb_unwind_rules()
-        let after = unwind_after(stop_at != 0 && start == stop_at, gdb && in_entry_func(s.prog, file_pc), next_ok, caller.pc, gdb)
+        let after = unwind_after(
+            stop_at != 0 && start == stop_at,
+            gdb && in_entry_func(s.prog, file_pc),
+            next_ok,
+            caller.pc,
+            gdb,
+        )
         if after == unwind_stop { return }
         if after == unwind_last_zero {
             // the caller at pc 0 is the outermost frame, and nothing is unwound past it
@@ -347,7 +422,7 @@ fn compute_frames(mut s: Session) {
         // instruction on arm64 the CFA equals sp, so equality is allowed when the pc moved
         let csp = caller.regs[platform.arch_sp_col()]
         let fsp = f.regs[platform.arch_sp_col()]
-        if csp < fsp || (csp == fsp && caller.pc == f.pc) { return }
+        if csp < fsp || csp == fsp && caller.pc == f.pc { return }
         if csp == fsp && platform.arch_cfi_cols() == 17 { return }
         f = caller
         level += 1

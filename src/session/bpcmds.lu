@@ -53,10 +53,32 @@ fn break_at(mut s: Session, rest: str, temp: bool, hw: bool) -> str {
     s.bp_next += 1
     var i = 0
     while i < r.addrs.len {
-        (mut s.bps).push(Bp { num: num, addr: r.addrs[i], hits: 0, temp: temp, enabled: true, internal: false, abs: r.abs, ignore: 0, loc: i + 1, nloc: r.addrs.len, orig: 0, inserted: false, cond: cond, watch_end: 0, hw: hw })
+        (mut s.bps).push(Bp {
+            num: num,
+            addr: r.addrs[i],
+            hits: 0,
+            temp: temp,
+            enabled: true,
+            internal: false,
+            abs: r.abs,
+            ignore: 0,
+            loc: i + 1,
+            nloc: r.addrs.len,
+            orig: 0,
+            inserted: false,
+            cond: cond,
+            watch_end: 0,
+            hw: hw,
+        })
         i += 1
     }
-    let kind = if hw { "Hardware assisted breakpoint" } else if temp { "Temporary breakpoint" } else { "Breakpoint" }
+    let kind = if hw {
+        "Hardware assisted breakpoint"
+    } else if temp {
+        "Temporary breakpoint"
+    } else {
+        "Breakpoint"
+    }
     if r.addrs.len == 1 {
         emit_line(mut s, break_message(s, kind, num, r.addrs[0], r.abs))
     } else {
@@ -64,7 +86,10 @@ fn break_at(mut s: Session, rest: str, temp: bool, hw: bool) -> str {
         // only for a location with a symtab): since wolf 0.2.42 the runtime's entry shim, a `main` with no line
         // rows, sorts before the program's own, and gdb's summary reads "at ADDR (2 locations)".
         let label = if find_sal(s.prog, r.addrs[0]).ok { ": {spec}." } else { "" }
-        emit_line(mut s, "{kind} {num} at {hex_plain(r.addrs[0] + s.base)}{label} ({r.addrs.len} locations)")
+        emit_line(
+            mut s,
+            "{kind} {num} at {hex_plain(r.addrs[0] + s.base)}{label} ({r.addrs.len} locations)",
+        )
     }
     ""
 }
@@ -79,7 +104,10 @@ fn cmd_ignore(mut s: Session, rest: str) -> str {
     var found = false
     var i = 0
     while i < s.bps.len {
-        if s.bps[i].num == n.addr as int && !s.bps[i].internal { s.bps[i].ignore = c.addr as int; found = true }
+        if s.bps[i].num == n.addr as int && !s.bps[i].internal {
+            s.bps[i].ignore = c.addr as int
+            found = true
+        }
         i += 1
     }
     if !found { return "No breakpoint number {w[0]}." }
@@ -107,7 +135,11 @@ fn cmd_delete(mut s: Session, rest: str) -> str {
         var keep: List[Bp] = []
         var i = 0
         while i < s.bps.len {
-            if s.bps[i].num == n.addr as int && !s.bps[i].internal { found = true } else { (mut keep).push(copy s.bps[i]) }
+            if s.bps[i].num == n.addr as int && !s.bps[i].internal {
+                found = true
+            } else {
+                (mut keep).push(copy s.bps[i])
+            }
             i += 1
         }
         s.bps = keep
@@ -179,17 +211,26 @@ fn bp_row(mut s: Session, i: int) {
     if b.nloc > 1 {
         if b.loc == 1 {
             let disp = if b.temp { "del" } else { "keep" }
-            emit_line(mut s, "{pad_right("{b.num}", 8)}{pad_right("breakpoint", 15)}{pad_right(disp, 5)}{pad_right("y", 4)}{pad_right("<MULTIPLE>", 19)}")
+            emit_line(
+                mut s,
+                "{pad_right("{b.num}", 8)}{pad_right("breakpoint", 15)}{pad_right(disp, 5)}{pad_right("y", 4)}{pad_right("<MULTIPLE>", 19)}",
+            )
             var total = 0
             var k = 0
             while k < s.bps.len { if s.bps[k].num == b.num { total += s.bps[k].hits }; k += 1 }
             bp_tail(mut s, b.cond, total)
         }
-        emit_line(mut s, "{pad_right("{b.num}.{b.loc}", 28)}{pad_right("y", 4)}{pad_right(addr16(bp_rt(s, i)), 19)}{bp_what(s, b.addr)}")
+        emit_line(
+            mut s,
+            "{pad_right("{b.num}.{b.loc}", 28)}{pad_right("y", 4)}{pad_right(addr16(bp_rt(s, i)), 19)}{bp_what(s, b.addr)}",
+        )
         return
     }
     let disp = if b.temp { "del" } else { "keep" }
     let enb = if b.enabled { "y" } else { "n" }
-    emit_line(mut s, "{pad_right("{b.num}", 8)}{pad_right(if b.hw { "hw breakpoint" } else { "breakpoint" }, 15)}{pad_right(disp, 5)}{pad_right(enb, 4)}{pad_right(addr16(bp_rt(s, i)), 19)}{bp_what(s, bp_file(s, b.addr, b.abs))}")
+    emit_line(
+        mut s,
+        "{pad_right("{b.num}", 8)}{pad_right(if b.hw { "hw breakpoint" } else { "breakpoint" }, 15)}{pad_right(disp, 5)}{pad_right(enb, 4)}{pad_right(addr16(bp_rt(s, i)), 19)}{bp_what(s, bp_file(s, b.addr, b.abs))}",
+    )
     bp_tail(mut s, b.cond, b.hits)
 }

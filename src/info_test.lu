@@ -1,4 +1,5 @@
 //! member: false
+
 use readers
 
 fn info_bytes(values: List[int]) -> List[byte] {
@@ -10,30 +11,90 @@ fn info_bytes(values: List[int]) -> List[byte] {
 fn info_sample() -> List[byte] {
     // DWARF4 CU length29, address-size8; root/pointer/variable/base/null.
     // References are unit-relative offsets27 and17, not file-relative indexes.
-    info_bytes([
-        29, 0, 0, 0, 4, 0, 0, 0, 0, 0, 8,
-        1, 117, 110, 105, 116, 0,
-        2, 27, 0, 0, 0,
-        3, 17, 0, 0, 0,
-        4, 105, 110, 116, 0,
-        0,
-        1, 17, 1, 3, 8, 0, 0,
-        2, 15, 0, 73, 19, 0, 0,
-        3, 52, 0, 73, 19, 0, 0,
-        4, 36, 0, 3, 8, 0, 0,
-        0,
-    ])
+    info_bytes(
+        [
+            29,
+            0,
+            0,
+            0,
+            4,
+            0,
+            0,
+            0,
+            0,
+            0,
+            8,
+            1,
+            117,
+            110,
+            105,
+            116,
+            0,
+            2,
+            27,
+            0,
+            0,
+            0,
+            3,
+            17,
+            0,
+            0,
+            0,
+            4,
+            105,
+            110,
+            116,
+            0,
+            0,
+            1,
+            17,
+            1,
+            3,
+            8,
+            0,
+            0,
+            2,
+            15,
+            0,
+            73,
+            19,
+            0,
+            0,
+            3,
+            52,
+            0,
+            73,
+            19,
+            0,
+            0,
+            4,
+            36,
+            0,
+            3,
+            8,
+            0,
+            0,
+            0,
+        ],
+    )
 }
 
 fn info_parse(data: List[byte]) -> readers.DwarfInfo ! readers.DwarfInfoError {
-    readers.dwarf_info_read(data,
-        readers.ByteSpan {start: 0, length: 33},
-        readers.ByteSpan {start: 33, length: 29}, readers.dwarf_info_limits())?
+    readers.dwarf_info_read(
+        data,
+        readers.ByteSpan { start: 0, length: 33 },
+        readers.ByteSpan { start: 33, length: 29 },
+        readers.dwarf_info_limits(),
+    )?
 }
 
 fn info_basic() {
     let data = info_sample()
-    let info = info_parse(data) else |err| { print("FAIL dwarf-info-tree {err}"); assert(false); return }
+    let info = info_parse(data) else |err| {
+        print("FAIL dwarf-info-tree {err}")
+        assert(false)
+        return
+    }
     assert(info.units.len == 1 && info.entries.len == 5 && info.attributes.len == 4)
     assert(info.die_count == 4 && info.abbreviation_tables_read == 1)
     assert(info.entries[0].offset == 11 && info.entries[0].parent == -1)
@@ -79,18 +140,30 @@ fn info_cycles_and_caps() {
     assert("{cycle}" == "dwarf_info_reference_cycle")
     var limits = readers.dwarf_info_limits()
     limits.dies = 3
-    let limited = readers.dwarf_info_read(bytes, readers.ByteSpan {start: 0, length: 33},
-        readers.ByteSpan {start: 33, length: 29}, limits)
+    let limited = readers.dwarf_info_read(
+        bytes,
+        readers.ByteSpan { start: 0, length: 33 },
+        readers.ByteSpan { start: 33, length: 29 },
+        limits,
+    )
     assert("{limited}" == "resource_limit")
     limits.dies = 10
     limits.attributes = 3
-    let attrs = readers.dwarf_info_read(bytes, readers.ByteSpan {start: 0, length: 33},
-        readers.ByteSpan {start: 33, length: 29}, limits)
+    let attrs = readers.dwarf_info_read(
+        bytes,
+        readers.ByteSpan { start: 0, length: 33 },
+        readers.ByteSpan { start: 33, length: 29 },
+        limits,
+    )
     assert("{attrs}" == "resource_limit")
     limits.attributes = 10
     limits.input_bytes = 10
-    let input = readers.dwarf_info_read(bytes, readers.ByteSpan {start: 0, length: 33},
-        readers.ByteSpan {start: 33, length: 29}, limits)
+    let input = readers.dwarf_info_read(
+        bytes,
+        readers.ByteSpan { start: 0, length: 33 },
+        readers.ByteSpan { start: 33, length: 29 },
+        limits,
+    )
     assert("{input}" == "resource_limit")
     print("PASS dwarf-info-cycles-and-limits")
 }
@@ -105,9 +178,14 @@ fn info_multiple_units() {
     // Variable type references now use ref_addr; the second CU refers back
     // to the first CU's pointer. The two units share one abbreviation table.
     bytes[84] = 16 as byte
-    let info = readers.dwarf_info_read(bytes, readers.ByteSpan {start: 0, length: 66},
-        readers.ByteSpan {start: 66, length: 29}, readers.dwarf_info_limits()) else {
-        assert(false); return
+    let info = readers.dwarf_info_read(
+        bytes,
+        readers.ByteSpan { start: 0, length: 66 },
+        readers.ByteSpan { start: 66, length: 29 },
+        readers.dwarf_info_limits(),
+    ) else {
+        assert(false)
+        return
     }
     assert(info.units.len == 2 && info.entries.len == 10 && info.die_count == 8)
     assert(info.abbreviation_tables_read == 1)

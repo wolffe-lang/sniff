@@ -19,8 +19,10 @@ pub error DwarfListError = {
 
 /// DWARF 4 entries carry no kind byte; these synthetic kinds name them.
 pub const dwarf_list4_end: u64 = 0
+
 /// A DWARF 4 base address selection entry (all-ones first address).
 pub const dwarf_list4_base: u64 = 1
+
 /// A DWARF 4 address pair, relative to the current base.
 pub const dwarf_list4_pair: u64 = 2
 
@@ -38,8 +40,13 @@ pub struct DwarfListEntry {
 
 fn dwarf_list_entry(offset: int, kind: u64) -> DwarfListEntry {
     DwarfListEntry {
-        offset: offset, end: offset, kind: kind, value1: 0, value2: 0,
-        has_expr: false, expr: ByteSpan { start: offset, length: 0 },
+        offset: offset,
+        end: offset,
+        kind: kind,
+        value1: 0,
+        value2: 0,
+        has_expr: false,
+        expr: ByteSpan { start: offset, length: 0 },
     }
 }
 
@@ -51,12 +58,16 @@ fn dwarf_list_block(data: List[byte], mut c: Cursor, length: u64) -> ByteSpan ! 
 
 fn dwarf_list_all_ones(address_size: int) -> u64 {
     if address_size == 8 { return 18446744073709551615 }
-    ((1 as u64) << (address_size * 8) as u64) - 1
+    (1 as u64 << (address_size * 8) as u64) - 1
 }
 
 /// One DWARF 4 .debug_ranges entry: an address pair, a base selection
 /// (all-ones first address) or the zero pair ending the list.
-pub fn dwarf_range4_entry(data: List[byte], mut c: Cursor, address_size: int) -> DwarfListEntry ! DwarfListError {
+pub fn dwarf_range4_entry(
+    data: List[byte],
+    mut c: Cursor,
+    address_size: int,
+) -> DwarfListEntry ! DwarfListError {
     let start = c.pos
     let a = uint_le(data, mut c, address_size)?
     let b = uint_le(data, mut c, address_size)?
@@ -72,7 +83,11 @@ pub fn dwarf_range4_entry(data: List[byte], mut c: Cursor, address_size: int) ->
 
 /// One DWARF 4 .debug_loc entry: a pair with a two-byte counted expression,
 /// a base selection, or the zero pair ending the list.
-pub fn dwarf_loc4_entry(data: List[byte], mut c: Cursor, address_size: int) -> DwarfListEntry ! DwarfListError {
+pub fn dwarf_loc4_entry(
+    data: List[byte],
+    mut c: Cursor,
+    address_size: int,
+) -> DwarfListEntry ! DwarfListError {
     let start = c.pos
     let a = uint_le(data, mut c, address_size)?
     let b = uint_le(data, mut c, address_size)?
@@ -93,12 +108,15 @@ pub fn dwarf_loc4_entry(data: List[byte], mut c: Cursor, address_size: int) -> D
 }
 
 /// One DWARF 5 .debug_rnglists entry (Table 7.30).
-pub fn dwarf_rnglist_entry(data: List[byte], mut c: Cursor, address_size: int) -> DwarfListEntry ! DwarfListError {
+pub fn dwarf_rnglist_entry(
+    data: List[byte],
+    mut c: Cursor,
+    address_size: int,
+) -> DwarfListEntry ! DwarfListError {
     let start = c.pos
     let kind = uint_le(data, mut c, 1)?
     var e = dwarf_list_entry(start, kind)
-    if kind == 0 {
-    } else if kind == 1 {
+    if kind == 0 {} else if kind == 1 {
         e.value1 = uleb64(data, mut c)?
     } else if kind == 2 || kind == 3 || kind == 4 {
         e.value1 = uleb64(data, mut c)?
@@ -120,18 +138,20 @@ pub fn dwarf_rnglist_entry(data: List[byte], mut c: Cursor, address_size: int) -
 
 /// One DWARF 5 .debug_loclists entry (Table 7.10) with its ULEB-counted
 /// location description.
-pub fn dwarf_loclist_entry(data: List[byte], mut c: Cursor, address_size: int) -> DwarfListEntry ! DwarfListError {
+pub fn dwarf_loclist_entry(
+    data: List[byte],
+    mut c: Cursor,
+    address_size: int,
+) -> DwarfListEntry ! DwarfListError {
     let start = c.pos
     let kind = uint_le(data, mut c, 1)?
     var e = dwarf_list_entry(start, kind)
-    if kind == 0 {
-    } else if kind == 1 {
+    if kind == 0 {} else if kind == 1 {
         e.value1 = uleb64(data, mut c)?
     } else if kind == 2 || kind == 3 || kind == 4 {
         e.value1 = uleb64(data, mut c)?
         e.value2 = uleb64(data, mut c)?
-    } else if kind == 5 {
-    } else if kind == 6 {
+    } else if kind == 5 {} else if kind == 6 {
         e.value1 = uint_le(data, mut c, address_size)?
     } else if kind == 7 {
         e.value1 = uint_le(data, mut c, address_size)?

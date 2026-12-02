@@ -19,9 +19,13 @@ fn put_text(mut data: List[byte], at: int, t: str) {
 // The layout mcore() writes, as lldb's cores lay it (tests/s7-macho-prediction.json): the header, n LC_THREADs of
 // 312 bytes, m LC_SEGMENT_64s, three LC_NOTEs, the notes' payloads, then the segments' bytes.
 fn th(i: int) -> int { 32 + 312 * i }
+
 fn sg(n: int, j: int) -> int { 32 + 312 * n + 72 * j }
+
 fn nt(n: int, m: int, k: int) -> int { 32 + 312 * n + 72 * m + 40 * k }
+
 fn pay(n: int, m: int) -> int { 32 + 312 * n + 72 * m + 120 }
+
 fn img(n: int, m: int) -> int { pay(n, m) + 48 }
 
 /// A core of n threads (thread `stop` at a breakpoint, the others in a system call) and m segments of 32 file bytes
@@ -160,21 +164,37 @@ fn at_and_past(data: List[byte], field: str, v: int) {
 
 /// The registers and exception state read as written for thread i of mcore().
 fn thread_as_written(t: readers.MachCoreThread, i: int, esr: u64) -> bool {
-    t.regs.len == 34 && t.regs[0] == 5 && t.regs[29] == 6171915200 && t.regs[30] == 4294968328 &&
-        t.regs[31] == 6171915168 && t.regs[32] == (4294968200 + 4 * i) as u64 && t.regs[33] == 1610612736 &&
-        t.far == 0 && t.esr == esr
+    t.regs.len == 34 &&
+        t.regs[0] == 5 &&
+        t.regs[29] == 6171915200 &&
+        t.regs[30] == 4294968328 &&
+        t.regs[31] == 6171915168 &&
+        t.regs[32] == (4294968200 + 4 * i) as u64 &&
+        t.regs[33] == 1610612736 &&
+        t.far == 0 &&
+        t.esr == esr
 }
 
 fn main() {
     let data = base_core()
     let c = readers.macho_core_read(data, readers.macho_core_caps()) else { assert(false); return }
     assert(c.threads.len == 1 && c.segments.len == 2 && c.notes.len == 3)
-    assert(c.segments[1].vmaddr == 4294983680 && c.segments[1].vmsize == 64 && c.segments[1].filesize == 32)
+    assert(
+        c.segments[1].vmaddr == 4294983680 &&
+            c.segments[1].vmsize == 64 &&
+            c.segments[1].filesize == 32,
+    )
     assert(c.segments[0].fileoff == (img(1, 2) + 240) as u64 && c.segments[0].initprot == 3)
     assert(readers.macho_core_name_is(data, c.notes[0].owner, "addrable bits"))
-    assert(readers.macho_core_name_is(data, c.notes[2].owner, "all image infos") && c.notes[2].size == 240)
+    assert(
+        readers.macho_core_name_is(data, c.notes[2].owner, "all image infos") &&
+            c.notes[2].size == 240,
+    )
     assert(c.low_bits == 47 && c.high_bits == 47)
-    assert(readers.macho_core_segment_of(c, 4294983680, 32) == 1 && readers.macho_core_segment_of(c, 4294983680, 33) == -1)
+    assert(
+        readers.macho_core_segment_of(c, 4294983680, 32) == 1 &&
+            readers.macho_core_segment_of(c, 4294983680, 33) == -1,
+    )
     assert(data[c.segments[1].fileoff as int] as int == 171)
     print("PASS macho-core-layout")
     let four = mcore(4, 3, 1)
@@ -186,13 +206,18 @@ fn main() {
         assert(thread_as_written(copy w.threads[i], i, esr))
         i += 1
     }
-    assert(readers.macho_core_stop_thread(w) == 3 && readers.macho_core_signal(copy w.threads[3]) == 5)
+    assert(
+        readers.macho_core_stop_thread(w) == 3 && readers.macho_core_signal(copy w.threads[3]) == 5,
+    )
     assert(readers.macho_core_signal(copy w.threads[0]) == 0)
     // a data abort from the program is the stop, SIGSEGV; with no stop at all, the first thread
     var fault = mcore(4, 3, 1)
     put(mut fault, th(1) + 304, 2449473606, 4)
     let f = readers.macho_core_read(fault, readers.macho_core_caps()) else { assert(false); return }
-    assert(readers.macho_core_stop_thread(f) == 1 && readers.macho_core_signal(copy f.threads[1]) == 11)
+    assert(
+        readers.macho_core_stop_thread(f) == 1 &&
+            readers.macho_core_signal(copy f.threads[1]) == 11,
+    )
     let quiet = mcore(2, 5, 1)
     let z = readers.macho_core_read(quiet, readers.macho_core_caps()) else { assert(false); return }
     assert(readers.macho_core_stop_thread(z) == 0)
@@ -204,19 +229,32 @@ fn main() {
     while k < 24 { swapped[t + 8 + k] = data[t + 288 + k]; k += 1 }
     k = 0
     while k < 280 { swapped[t + 32 + k] = data[t + 8 + k]; k += 1 }
-    let s = readers.macho_core_read(swapped, readers.macho_core_caps()) else { assert(false); return }
+    let s = readers.macho_core_read(swapped, readers.macho_core_caps()) else {
+        assert(false)
+        return
+    }
     assert(thread_as_written(copy s.threads[0], 0, 4060086272))
     var unknown = base_core()
     put(mut unknown, t + 288, 99, 4)
-    let u = readers.macho_core_read(unknown, readers.macho_core_caps()) else { assert(false); return }
+    let u = readers.macho_core_read(unknown, readers.macho_core_caps()) else {
+        assert(false)
+        return
+    }
     assert(thread_as_written(copy u.threads[0], 0, 0) && readers.macho_core_stop_thread(u) == 0)
     print("PASS macho-core-flavour-walk")
     let a = img(1, 2)
     assert(c.images.len == 2)
     let prog = copy c.images[0]
-    assert(readers.macho_core_name_is(data, prog.path, "/p/prog") && prog.load == 4294967296 && prog.flag == 1)
+    assert(
+        readers.macho_core_name_is(data, prog.path, "/p/prog") &&
+            prog.load == 4294967296 &&
+            prog.flag == 1,
+    )
     assert(prog.uuid.start == a + 32 && prog.uuid.length == 16 && data[prog.uuid.start] as int == 1)
-    assert(prog.segments.len == 2 && readers.macho_core_name_is(data, prog.segments[1].name, "__LINKEDIT"))
+    assert(
+        prog.segments.len == 2 &&
+            readers.macho_core_name_is(data, prog.segments[1].name, "__LINKEDIT"),
+    )
     assert(prog.segments[1].vmaddr == 4294983680)
     let dyld = copy c.images[1]
     assert(readers.macho_core_name_is(data, dyld.path, "/usr/lib/dyld") && dyld.load == 6656540672)
@@ -335,7 +373,12 @@ fn main() {
     at_and_past(data, "work", high)
     print("PASS macho-core-caps")
     let d = readers.macho_core_caps()
-    assert(d.commands == 65536 && d.commands_bytes == 16777216 && d.segments == 65536 && d.threads == 4096)
+    assert(
+        d.commands == 65536 &&
+            d.commands_bytes == 16777216 &&
+            d.segments == 65536 &&
+            d.threads == 4096,
+    )
     assert(d.flavours == 16 && d.flavour_words == 1024 && d.notes == 64 && d.images == 4096)
     assert(d.path_bytes == 1024 && d.image_segments == 256 && d.work == 50000000)
     print("PASS macho-core-default-caps")

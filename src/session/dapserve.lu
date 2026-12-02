@@ -1,3 +1,6 @@
+use std.env
+use std.fs
+use std.json
 // `sniff --dap` over a session (S9): the Debug Adapter Protocol's requests run on the same session the command
 // language does, and what the protocol shows of a stop is read from the same frames and values `bt`, `info args`,
 // `info locals` and `print` show (views.lu). The base protocol is the dap module's (framing, envelope, the
@@ -16,18 +19,19 @@
 
 use dap
 use platform
-use std.env
-use std.fs
-use std.json
 
 /// Why a resume stopped, as the protocol names it (dap_stopped).
 pub const dap_stop_step: int = 0
+
 /// A breakpoint.
 pub const dap_stop_bp: int = 1
+
 /// A signal (or, when a pause asked for it, the interrupt).
 pub const dap_stop_signal: int = 2
+
 /// A watchpoint.
 pub const dap_stop_watch: int = 3
+
 /// An attach, which stops the process where it is.
 pub const dap_stop_attach: int = 4
 
@@ -83,10 +87,35 @@ fn adapter_off() -> Adapter {
     let nb: List[byte] = []
     let nv: List[Val] = []
     let nm: List[dap.Message] = []
-    Adapter { on: false, wire: dap.session(), rd: dap.reader(), buf: 0, out_fd: 0 - 1, err_fd: 0 - 1, eof: false, exit: 0,
-              launched: false, main_bp: 0, main_json: json.null(), threads: copy ni, gone: copy ni, refs: refs(), vals: copy nv,
-              val_names: copy ns, cli: copy nb, pause_asked: false, ending: copy nm, stop: dap_stop_step, stop_signal: 0,
-              stop_bps: copy ni, end_code: 0, ended: false, fn_bps: copy ni, src_paths: copy ns, src_nums: copy ni }
+    Adapter {
+        on: false,
+        wire: dap.session(),
+        rd: dap.reader(),
+        buf: 0,
+        out_fd: 0 - 1,
+        err_fd: 0 - 1,
+        eof: false,
+        exit: 0,
+        launched: false,
+        main_bp: 0,
+        main_json: json.null(),
+        threads: copy ni,
+        gone: copy ni,
+        refs: refs(),
+        vals: copy nv,
+        val_names: copy ns,
+        cli: copy nb,
+        pause_asked: false,
+        ending: copy nm,
+        stop: dap_stop_step,
+        stop_signal: 0,
+        stop_bps: copy ni,
+        end_code: 0,
+        ended: false,
+        fn_bps: copy ni,
+        src_paths: copy ns,
+        src_nums: copy ni,
+    }
 }
 
 // ---- the records (pure: dapsession_test.lu holds them) ----
@@ -175,7 +204,9 @@ pub fn dap_stopped(kind: int, thread: int, bps: List[int], paused: bool) -> json
 /// core over DAP, so no row could hold sniff to one); else a pid or a target is needed, in the pinned gdb's words.
 pub fn dap_attach_check(a: json.Value) -> str {
     if json.has(a, "coreFile") { return "sniff does not support the attach argument coreFile" }
-    if !json.has(a, "pid") && !json.has(a, "target") { return "attach requires either 'pid' or 'target'" }
+    if !json.has(a, "pid") && !json.has(a, "target") {
+        return "attach requires either 'pid' or 'target'"
+    }
     ""
 }
 
@@ -200,7 +231,9 @@ pub fn dap_env(e: json.Value, cwd: str) -> (List[str], str) {
     var has_pwd = false
     for k in names {
         let v = json.get(e, k) else { continue }
-        let text = json.as_str(v) else { return (out, "launch's env value for {k} is not a string") }
+        let text = json.as_str(v) else {
+            return (out, "launch's env value for {k} is not a string")
+        }
         if k == "PWD" { has_pwd = true }
         (mut out).push("{k}={text}")
     }
@@ -229,7 +262,7 @@ fn bytes_before(a: str, b: str) -> bool {
     let y = b.bytes()
     var i = 0
     while i < x.len && i < y.len {
-        if x[i] != y[i] { return (x[i] as int) < (y[i] as int) }
+        if x[i] != y[i] { return x[i] as int < y[i] as int }
         i += 1
     }
     x.len < y.len
@@ -407,7 +440,9 @@ fn dap_while_running(mut s: Session, m: dap.Message) {
         s.adapter.pause_asked = true
         answer(mut s, m, true, "", json.null())
         // a remote target hears it as the interrupt byte, from the wait loop (remote_target.lu's remote_wait)
-        if !s.remote_on { let _ = platform.target_tgkill(s.inferior, s.inferior.pid, s.inferior.pid, 2) }
+        if !s.remote_on {
+            let _ = platform.target_tgkill(s.inferior, s.inferior.pid, s.inferior.pid, 2)
+        }
         return
     }
     if m.command == "disconnect" || m.command == "terminate" {
@@ -415,7 +450,9 @@ fn dap_while_running(mut s: Session, m: dap.Message) {
             (mut s.adapter.ending).push(copy m)
             // a process sniff attached to is interrupted, to be let go at its stop; anything else is killed
             let sig = if lets_go(s, m) { 2 } else { 9 }
-            if !s.remote_on { let _ = platform.target_tgkill(s.inferior, s.inferior.pid, s.inferior.pid, sig) }
+            if !s.remote_on {
+                let _ = platform.target_tgkill(s.inferior, s.inferior.pid, s.inferior.pid, sig)
+            }
             return
         }
     }
@@ -424,7 +461,9 @@ fn dap_while_running(mut s: Session, m: dap.Message) {
 
 /// Whether ending request m lets the process go rather than kill it: a disconnect from a process sniff attached to,
 /// without terminateDebuggee.
-fn lets_go(s: Session, m: dap.Message) -> bool { s.attached && m.command == "disconnect" && !arg_bool(m, "terminateDebuggee") }
+fn lets_go(s: Session, m: dap.Message) -> bool {
+    s.attached && m.command == "disconnect" && !arg_bool(m, "terminateDebuggee")
+}
 
 // ---- requests while the program is stopped, or before it exists ----
 
@@ -441,17 +480,28 @@ fn dap_request(mut s: Session, m: dap.Message) {
     if c == "variables" { dap_variables(mut s, m); return }
     if c == "evaluate" { dap_evaluate(mut s, m); return }
     if c == "readMemory" { dap_read_memory(mut s, m); return }
-    if c == "continue" || c == "next" || c == "stepIn" || c == "stepOut" { dap_step(mut s, m); return }
+    if c == "continue" || c == "next" || c == "stepIn" || c == "stepOut" {
+        dap_step(mut s, m)
+        return
+    }
     if c == "pause" { answer(mut s, m, true, "", json.null()); return }
     if c == "terminate" {
-        if s.alive { dap_kill(mut s); s.adapter.end_code = 0; dap_end(mut s) }
+        if s.alive {
+            dap_kill(mut s)
+            s.adapter.end_code = 0
+            dap_end(mut s)
+        }
         answer(mut s, m, true, "", json.null())
         return
     }
     if c == "disconnect" {
         // a program sniff started is killed; one it attached to is let go, unless terminateDebuggee asks otherwise
         if s.alive && s.attached && !arg_bool(m, "terminateDebuggee") { dap_detach(mut s) }
-        if s.alive { dap_kill(mut s); s.adapter.end_code = 0; dap_end(mut s) }
+        if s.alive {
+            dap_kill(mut s)
+            s.adapter.end_code = 0
+            dap_end(mut s)
+        }
         answer(mut s, m, true, "", json.null())
         s.adapter.wire.done = true
         return
@@ -463,18 +513,30 @@ fn dap_request(mut s: Session, m: dap.Message) {
 /// launch: the program is loaded now and started at configurationDone.
 fn dap_launch(mut s: Session, m: dap.Message) {
     if arg_has(m, "stopOnEntry") {
-        answer(mut s, m, false, "sniff does not support the launch argument stopOnEntry", json.null())
+        answer(
+            mut s,
+            m,
+            false,
+            "sniff does not support the launch argument stopOnEntry",
+            json.null(),
+        )
         return
     }
     let program = arg_str(m, "program")
     if program.len() == 0 { answer(mut s, m, false, "launch needs a program", json.null()); return }
-    if s.adapter.launched || s.alive { answer(mut s, m, false, "a program is already launched", json.null()); return }
+    if s.adapter.launched || s.alive {
+        answer(mut s, m, false, "a program is already launched", json.null())
+        return
+    }
     // cwd: sniff's own directory changes, as gdb's does (by cd), before the program is read, so a relative program
     // is found from it; the program starts there
     let cwd = arg_str(m, "cwd")
     if cwd.len() > 0 {
         env.set_cwd(cwd) else |e| match e {
-            not_found => { answer(mut s, m, false, "{cwd}: No such file or directory.", json.null()); return },
+            not_found => {
+                answer(mut s, m, false, "{cwd}: No such file or directory.", json.null())
+                return
+            },
             denied => { answer(mut s, m, false, "{cwd}: Permission denied.", json.null()); return },
             _ => { answer(mut s, m, false, "{cwd}: Not a directory.", json.null()); return },
         }
@@ -506,8 +568,23 @@ fn dap_launch(mut s: Session, m: dap.Message) {
         if r.err.len() == 0 && r.addrs.len > 0 {
             let num = s.bp_next
             s.bp_next += 1
-            (mut s.bps).push(Bp { num: num, addr: r.addrs[0], hits: 0, temp: true, enabled: true, internal: false, abs: r.abs,
-                                  ignore: 0, loc: 1, nloc: 1, orig: 0, inserted: false, cond: "", watch_end: 0, hw: false })
+            (mut s.bps).push(Bp {
+                num: num,
+                addr: r.addrs[0],
+                hits: 0,
+                temp: true,
+                enabled: true,
+                internal: false,
+                abs: r.abs,
+                ignore: 0,
+                loc: 1,
+                nloc: 1,
+                orig: 0,
+                inserted: false,
+                cond: "",
+                watch_end: 0,
+                hw: false,
+            })
             s.adapter.main_bp = num
             bp_event(mut s, "new", num)
         }
@@ -520,9 +597,15 @@ fn dap_launch(mut s: Session, m: dap.Message) {
 fn dap_attach(mut s: Session, m: dap.Message) {
     let why = dap_attach_check(args_of(m))
     if why.len() > 0 { answer(mut s, m, false, why, json.null()); return }
-    if s.adapter.launched || s.alive { answer(mut s, m, false, "a program is already launched", json.null()); return }
+    if s.adapter.launched || s.alive {
+        answer(mut s, m, false, "a program is already launched", json.null())
+        return
+    }
     let program = arg_str(m, "program")
-    if program.len() == 0 { answer(mut s, m, false, "sniff needs the attach argument program", json.null()); return }
+    if program.len() == 0 {
+        answer(mut s, m, false, "sniff needs the attach argument program", json.null())
+        return
+    }
     let p = prog_load(program)
     if p.err.len() > 0 && p.data.len == 0 { answer(mut s, m, false, p.err, json.null()); return }
     s.prog = p
@@ -679,7 +762,11 @@ fn bp_json(s: Session, num: int) -> json.Value {
 fn bp_event(mut s: Session, reason: str, num: int) {
     var j = bp_json(s, num)
     if num == s.adapter.main_bp && num > 0 {
-        if hits_of(s, num) >= 0 { s.adapter.main_json = copy j } else { j = copy s.adapter.main_json }
+        if hits_of(s, num) >= 0 {
+            s.adapter.main_json = copy j
+        } else {
+            j = copy s.adapter.main_json
+        }
     }
     var f = Map[str, json.Value]()
     f["reason"] = json.from_str(reason)
@@ -710,9 +797,23 @@ fn bp_add(mut s: Session, location: str, cond: str, hit: str) -> int {
     if h.ok { ignore = h.addr as int }
     var i = 0
     while i < r.addrs.len {
-        (mut s.bps).push(Bp { num: num, addr: r.addrs[i], hits: 0, temp: false, enabled: true, internal: false, abs: r.abs,
-                              ignore: ignore, loc: i + 1, nloc: r.addrs.len, orig: 0, inserted: false, cond: cond.trim(),
-                              watch_end: 0, hw: false })
+        (mut s.bps).push(Bp {
+            num: num,
+            addr: r.addrs[i],
+            hits: 0,
+            temp: false,
+            enabled: true,
+            internal: false,
+            abs: r.abs,
+            ignore: ignore,
+            loc: i + 1,
+            nloc: r.addrs.len,
+            orig: 0,
+            inserted: false,
+            cond: cond.trim(),
+            watch_end: 0,
+            hw: false,
+        })
         i += 1
     }
     num
@@ -731,8 +832,12 @@ fn dap_set_breakpoints(mut s: Session, m: dap.Message) {
     var keep_nums: List[int] = []
     var i = 0
     while i < s.adapter.src_paths.len {
-        if s.adapter.src_paths[i] == path { bp_delete(mut s, s.adapter.src_nums[i]) }
-        else { (mut keep_paths).push(s.adapter.src_paths[i]); (mut keep_nums).push(s.adapter.src_nums[i]) }
+        if s.adapter.src_paths[i] == path {
+            bp_delete(mut s, s.adapter.src_nums[i])
+        } else {
+            (mut keep_paths).push(s.adapter.src_paths[i])
+            (mut keep_nums).push(s.adapter.src_nums[i])
+        }
         i += 1
     }
     s.adapter.src_paths = keep_paths
@@ -743,7 +848,12 @@ fn dap_set_breakpoints(mut s: Session, m: dap.Message) {
     for b in items {
         let line_v = json.get(b, "line") else { json.null() }
         let line = json.as_int(line_v) else { 0 }
-        let num = bp_add(mut s, "{path}:{line}", bp_spec(b, "condition"), bp_spec(b, "hitCondition"))
+        let num = bp_add(
+            mut s,
+            "{path}:{line}",
+            bp_spec(b, "condition"),
+            bp_spec(b, "hitCondition"),
+        )
         (mut s.adapter.src_paths).push(path)
         (mut s.adapter.src_nums).push(num)
         (mut out).push(bp_json(s, num))
@@ -763,7 +873,12 @@ fn dap_set_function_breakpoints(mut s: Session, m: dap.Message) {
     let items = json.as_arr(list) else { let nothing: List[json.Value] = []; nothing }
     var out: List[json.Value] = []
     for b in items {
-        let num = bp_add(mut s, bp_spec(b, "name"), bp_spec(b, "condition"), bp_spec(b, "hitCondition"))
+        let num = bp_add(
+            mut s,
+            bp_spec(b, "name"),
+            bp_spec(b, "condition"),
+            bp_spec(b, "hitCondition"),
+        )
         (mut s.adapter.fn_bps).push(num)
         (mut out).push(bp_json(s, num))
     }
@@ -780,7 +895,10 @@ fn hit_counts(s: Session) -> (List[int], List[int]) {
     var hits: List[int] = []
     var i = 0
     while i < s.bps.len {
-        if !s.bps[i].internal && s.bps[i].loc == 1 { (mut nums).push(s.bps[i].num); (mut hits).push(s.bps[i].hits) }
+        if !s.bps[i].internal && s.bps[i].loc == 1 {
+            (mut nums).push(s.bps[i].num)
+            (mut hits).push(s.bps[i].hits)
+        }
         i += 1
     }
     (nums, hits)
@@ -841,7 +959,11 @@ fn dap_resume(mut s: Session, line: str) {
     var k = 0
     while k < nums.len {
         var d = hits_of(s, nums[k]) - before[k]
-        if nums[k] == s.adapter.main_bp && hits_of(s, nums[k]) < 0 && contains_int(s.adapter.stop_bps, nums[k]) { d = 1 }
+        if nums[k] == s.adapter.main_bp &&
+            hits_of(s, nums[k]) < 0 &&
+            contains_int(s.adapter.stop_bps, nums[k]) {
+            d = 1
+        }
         while d > 0 {
             bp_event(mut s, "changed", nums[k])
             d -= 1
@@ -859,7 +981,11 @@ fn dap_resume(mut s: Session, line: str) {
             s.adapter.threads = without(s.adapter.threads, g)
         }
         let thread = if s.thr.len > 0 { s.thr[s.thr_cur].num } else { 1 }
-        send_event(mut s, "stopped", dap_stopped(s.adapter.stop, thread, s.adapter.stop_bps, s.adapter.pause_asked))
+        send_event(
+            mut s,
+            "stopped",
+            dap_stopped(s.adapter.stop, thread, s.adapter.stop_bps, s.adapter.pause_asked),
+        )
         if s.adapter.main_bp > 0 && hits_of(s, s.adapter.main_bp) < 0 {
             // the temporary breakpoint at main went when it was hit
             bp_event(mut s, "removed", s.adapter.main_bp)
@@ -872,7 +998,11 @@ fn dap_resume(mut s: Session, line: str) {
         let nm: List[dap.Message] = []
         s.adapter.ending = nm
         if letting_go { dap_detach(mut s) }
-        if s.alive { dap_kill(mut s); s.adapter.end_code = 0; dap_end(mut s) }
+        if s.alive {
+            dap_kill(mut s)
+            s.adapter.end_code = 0
+            dap_end(mut s)
+        }
         answer(mut s, e, true, "", json.null())
         if e.command == "disconnect" { s.adapter.wire.done = true }
     }
@@ -937,7 +1067,10 @@ fn dap_note_bp(mut s: Session, pc: u64) {
     var ids: List[int] = []
     var i = 0
     while i < s.bps.len {
-        if s.bps[i].enabled && !s.bps[i].internal && bp_rt(s, i) == pc && !contains_int(ids, s.bps[i].num) {
+        if s.bps[i].enabled &&
+            !s.bps[i].internal &&
+            bp_rt(s, i) == pc &&
+            !contains_int(ids, s.bps[i].num) {
             (mut ids).push(s.bps[i].num)
         }
         i += 1
@@ -972,7 +1105,9 @@ fn dap_threads(mut s: Session, m: dap.Message) {
     while i >= 0 {
         var t = Map[str, json.Value]()
         t["id"] = json.from_int(s.thr[i].num)
-        t["name"] = json.from_str(if s.remote_on { remote_thread_name(s, i) } else { thr_name(s, i) })
+        t["name"] = json.from_str(
+            if s.remote_on { remote_thread_name(s, i) } else { thr_name(s, i) },
+        )
         (mut list).push(obj(t))
         i -= 1
     }
@@ -987,7 +1122,7 @@ fn module_of(s: Session, v: FrameView) -> str {
     // the program, when the pc is in its image (a caller's return address may end it); else none, as a remote
     // target's reset vector is in no module
     let a = file_or_zero(v.pc, s.base)
-    if in_image(s.prog, a) || (a > 0 && in_image(s.prog, a - 1)) { return s.prog.path }
+    if in_image(s.prog, a) || a > 0 && in_image(s.prog, a - 1) { return s.prog.path }
     ""
 }
 
@@ -1037,8 +1172,16 @@ fn dap_scopes(mut s: Session, m: dap.Message) {
         var kind = ref_registers
         var hint = "registers"
         var count = nregs
-        if name == "Arguments" { kind = ref_args; hint = "arguments"; count = args.len }
-        if name == "Locals" { kind = ref_locals; hint = "locals"; count = locals.len }
+        if name == "Arguments" {
+            kind = ref_args
+            hint = "arguments"
+            count = args.len
+        }
+        if name == "Locals" {
+            kind = ref_locals
+            hint = "locals"
+            count = locals.len
+        }
         var f = Map[str, json.Value]()
         f["name"] = json.from_str(name)
         f["presentationHint"] = json.from_str(hint)
@@ -1086,7 +1229,13 @@ fn points_at(s: Session, t: int) -> bool {
 fn val_view(s: Session, name: str, v: Val) -> VarView {
     if !v.ok { return VarView { name: name, value: v.why, ty: "", indexed: 0, named: 0 } }
     let (indexed, named) = child_counts(s.prog, v.ty)
-    VarView { name: name, value: format_bytes(s.prog, s, v.ty, v.bytes, false), ty: ty_name(s.prog, v.ty), indexed: indexed, named: named }
+    VarView {
+        name: name,
+        value: format_bytes(s.prog, s, v.ty, v.bytes, false),
+        ty: ty_name(s.prog, v.ty),
+        indexed: indexed,
+        named: named,
+    }
 }
 
 /// A value's entry, with a reference to its children when it has any.
@@ -1114,20 +1263,35 @@ fn val_children(s: Session, name: str, v: Val) -> (List[str], List[Val]) {
         var i = 0
         while i < n && es > 0 {
             (mut names).push("{i}")
-            (mut vals).push(Val { ok: true, why: "", ty: elem, bytes: slice_bytes(v.bytes, i * es, es), addr: v.addr + (i * es) as u64,
-                                  has_addr: v.has_addr, reg: -1 })
+            (mut vals).push(Val {
+                ok: true,
+                why: "",
+                ty: elem,
+                bytes: slice_bytes(v.bytes, i * es, es),
+                addr: v.addr + (i * es) as u64,
+                has_addr: v.has_addr,
+                reg: -1,
+            })
             i += 1
         }
         return (names, vals)
     }
-    if st >= 0 && (s.prog.info.entries[st].tag == tag_struct || s.prog.info.entries[st].tag == tag_union) {
+    if st >= 0 &&
+        (s.prog.info.entries[st].tag == tag_struct || s.prog.info.entries[st].tag == tag_union) {
         for e in children_with_tag(s.prog, st, tag_member) {
             let off = attr_uint(s.prog, e, 56, 0) as int
             let mt = attr_ref(s.prog, e, 73)
             let ms = ty_size(s.prog, mt)
             (mut names).push(attr_text(s.prog, s.prog.info.entries[e].unit, e, 3))
-            (mut vals).push(Val { ok: true, why: "", ty: mt, bytes: slice_bytes(v.bytes, off, ms), addr: v.addr + off as u64,
-                                  has_addr: v.has_addr, reg: -1 })
+            (mut vals).push(Val {
+                ok: true,
+                why: "",
+                ty: mt,
+                bytes: slice_bytes(v.bytes, off, ms),
+                addr: v.addr + off as u64,
+                has_addr: v.has_addr,
+                reg: -1,
+            })
         }
         return (names, vals)
     }
@@ -1138,7 +1302,15 @@ fn val_children(s: Session, name: str, v: Val) -> (List[str], List[Val]) {
         let r = src_read(s, at, ty_size(s.prog, inner))
         (mut names).push("*{name}")
         if r.ok {
-            (mut vals).push(Val { ok: true, why: "", ty: inner, bytes: r.data, addr: at, has_addr: true, reg: -1 })
+            (mut vals).push(Val {
+                ok: true,
+                why: "",
+                ty: inner,
+                bytes: r.data,
+                addr: at,
+                has_addr: true,
+                reg: -1,
+            })
         } else {
             (mut vals).push(val_fail("<error: Cannot access memory at address 0x{at:x}>"))
         }
@@ -1156,7 +1328,12 @@ fn dap_variables(mut s: Session, m: dap.Message) {
     var list: List[json.Value] = []
     if kind == ref_args || kind == ref_locals {
         let fr = copy s.frames[level]
-        let dies = visible_vars(s, fr, level, if kind == ref_args { tag_formal } else { tag_variable })
+        let dies = visible_vars(
+            s,
+            fr,
+            level,
+            if kind == ref_args { tag_formal } else { tag_variable },
+        )
         for die in dies {
             let ui = s.prog.info.entries[die].unit
             let name = attr_text(s.prog, ui, die, 3)
@@ -1165,7 +1342,19 @@ fn dap_variables(mut s: Session, m: dap.Message) {
                 (mut list).push(val_json(mut s, level, name, v))
             } else {
                 let ty = attr_ref(s.prog, die, 73)
-                (mut list).push(dap_variable(VarView { name: name, value: v.why, ty: ty_name(s.prog, ty), indexed: 0, named: 0 }, false, 0))
+                (mut list).push(
+                    dap_variable(
+                        VarView {
+                            name: name,
+                            value: v.why,
+                            ty: ty_name(s.prog, ty),
+                            indexed: 0,
+                            named: 0,
+                        },
+                        false,
+                        0,
+                    ),
+                )
             }
         }
     } else if kind == ref_registers {
@@ -1225,7 +1414,13 @@ fn dap_evaluate(mut s: Session, m: dap.Message) {
     let v = eval_expr(s, expr)
     if !v.ok {
         s.sel = keep
-        answer(mut s, m, false, if v.why.len() > 0 { v.why } else { "cannot evaluate {expr}" }, json.null())
+        answer(
+            mut s,
+            m,
+            false,
+            if v.why.len() > 0 { v.why } else { "cannot evaluate {expr}" },
+            json.null(),
+        )
         return
     }
     let j = val_json(mut s, s.sel, expr, v)

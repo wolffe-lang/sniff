@@ -144,7 +144,9 @@ fn dwarf_type_reference() {
         if offset == 24 {
             let unit = result else { assert(false); return }
             assert(unit.type_offset == 24 && unit.signature == 123)
-        } else { assert("{result}" == "invalid_dwarf_reference") }
+        } else {
+            assert("{result}" == "invalid_dwarf_reference")
+        }
     }
     print("PASS dwarf-type-reference-domain")
 }

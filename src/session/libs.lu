@@ -29,7 +29,9 @@ fn mapped_at(pid: int, addr: u64) -> Mapped {
         if cols.len < 6 { continue }
         let range = cols[0].split("-")
         if range.len < 2 { continue }
-        if parse_hex(range[0]) <= addr && addr < parse_hex(range[1]) && cols[5].starts_with("/") { path = cols[5] }
+        if parse_hex(range[0]) <= addr && addr < parse_hex(range[1]) && cols[5].starts_with("/") {
+            path = cols[5]
+        }
     }
     if path.len() == 0 { return none }
     var base: u64 = 0
@@ -123,8 +125,11 @@ fn lib_sym_at(p: Prog, addr: u64) -> int {
     while i < p.syms.len {
         let a = p.syms[i].addr
         if a <= addr && addr < a + p.syms[i].size {
-            if best < 0 || p.syms[best].addr < a { best = i }
-            else if p.syms[best].addr == a && name_after(p.syms[i].name, p.syms[best].name) { best = i }
+            if best < 0 || p.syms[best].addr < a {
+                best = i
+            } else if p.syms[best].addr == a && name_after(p.syms[i].name, p.syms[best].name) {
+                best = i
+            }
         }
         i += 1
     }

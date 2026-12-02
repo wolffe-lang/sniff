@@ -8,13 +8,16 @@
 /// A little-endian 32-bit word of a byte list, or 0 when out of range.
 fn word_of(data: List[byte], at: int) -> u64 {
     if at < 0 || at + 4 > data.len { return 0 }
-    (data[at] as int as u64) + ((data[at + 1] as int as u64) << 8) + ((data[at + 2] as int as u64) << 16) + ((data[at + 3] as int as u64) << 24)
+    data[at] as int as u64 +
+        (data[at + 1] as int as u64 << 8) +
+        (data[at + 2] as int as u64 << 16) +
+        (data[at + 3] as int as u64 << 24)
 }
 
 /// A little-endian 16-bit half-word of a byte list, or 0.
 fn half_of(data: List[byte], at: int) -> u64 {
     if at < 0 || at + 2 > data.len { return 0 }
-    (data[at] as int as u64) + ((data[at + 1] as int as u64) << 8)
+    data[at] as int as u64 + (data[at + 1] as int as u64 << 8)
 }
 
 /// The compact unwind encoding of the function holding file address `pc`, or 0 when
@@ -106,33 +109,41 @@ fn arm_scan(s: Session, start: u64, pc: u64) -> ArmPro {
     while n < 16 {
         let r = src_read(s, at, 4)
         if !r.ok { return st }
-        let w = (r.data[0] as int as u64) + ((r.data[1] as int as u64) << 8) + ((r.data[2] as int as u64) << 16) + ((r.data[3] as int as u64) << 24)
+        let w = r.data[0] as int as u64 +
+            (r.data[1] as int as u64 << 8) +
+            (r.data[2] as int as u64 << 16) +
+            (r.data[3] as int as u64 << 24)
         var known = false
-        if (w & 4286579711) == 3506439167 {
+        if w & 4286579711 == 3506439167 {
             // sub sp, sp, #imm12 {, lsl #12}
-            var imm = (w >> 10) & 4095
-            if ((w >> 22) & 1) == 1 { imm = imm << 12 }
+            var imm = w >> 10 & 4095
+            if w >> 22 & 1 == 1 { imm = imm << 12 }
             if at < pc { st.delta += imm }
             known = true
-        } else if (w & 4290805759) == 2835381245 || (w & 4290805759) == 2843769853 {
+        } else if w & 4290805759 == 2835381245 || w & 4290805759 == 2843769853 {
             // stp x29, x30, [sp, #imm]  /  [sp, #imm]!
-            let pre = (w & 4290805759) == 2843769853
-            let imm = signed7((w >> 15) & 127) * 8
+            let pre = w & 4290805759 == 2843769853
+            let imm = signed7(w >> 15 & 127) * 8
             if pre {
                 if at < pc { st.delta += (0 - imm) as u64 }
-                if at < pc { st.saved = true; st.saved_rel = 0 - (st.delta as i64) }
+                if at < pc { st.saved = true; st.saved_rel = 0 - st.delta as i64 }
             } else if at < pc {
                 st.saved = true
-                st.saved_rel = imm - (st.delta as i64)
+                st.saved_rel = imm - st.delta as i64
             }
             known = true
-        } else if (w & 4286579711) == 2432697341 {
+        } else if w & 4286579711 == 2432697341 {
             // add x29, sp, #imm
             if at < pc { st.fp_set = true }
             known = true
             st.end = at + 4
             return st
-        } else if (w & 4290773984) == 2835350496 || (w & 4290773984) == 2843739104 || (w & 4290773984) == 1828717536 || (w & 4290773984) == 1837106144 || w == 3573752639 || w == 3573752703 {
+        } else if w & 4290773984 == 2835350496 ||
+            w & 4290773984 == 2843739104 ||
+            w & 4290773984 == 1828717536 ||
+            w & 4290773984 == 1837106144 ||
+            w == 3573752639 ||
+            w == 3573752703 {
             // stp xA, xB, [sp, #imm] of callee-saved registers, or paciasp
             known = true
         }
@@ -148,7 +159,10 @@ fn arm_scan(s: Session, start: u64, pc: u64) -> ArmPro {
 fn is_ret_at(s: Session, at: u64) -> bool {
     let r = src_read(s, at, 4)
     if !r.ok { return false }
-    let w = (r.data[0] as int as u64) + ((r.data[1] as int as u64) << 8) + ((r.data[2] as int as u64) << 16) + ((r.data[3] as int as u64) << 24)
+    let w = r.data[0] as int as u64 +
+        (r.data[1] as int as u64 << 8) +
+        (r.data[2] as int as u64 << 16) +
+        (r.data[3] as int as u64 << 24)
     w == 3596551104
 }
 
@@ -156,10 +170,13 @@ fn is_ret_at(s: Session, at: u64) -> bool {
 fn add_sp_at(s: Session, at: u64) -> i64 {
     let r = src_read(s, at, 4)
     if !r.ok { return -1 }
-    let w = (r.data[0] as int as u64) + ((r.data[1] as int as u64) << 8) + ((r.data[2] as int as u64) << 16) + ((r.data[3] as int as u64) << 24)
-    if (w & 4286579711) != 2432697343 { return -1 }
-    var imm = (w >> 10) & 4095
-    if ((w >> 22) & 1) == 1 { imm = imm << 12 }
+    let w = r.data[0] as int as u64 +
+        (r.data[1] as int as u64 << 8) +
+        (r.data[2] as int as u64 << 16) +
+        (r.data[3] as int as u64 << 24)
+    if w & 4286579711 != 2432697343 { return -1 }
+    var imm = w >> 10 & 4095
+    if w >> 22 & 1 == 1 { imm = imm << 12 }
     imm as i64
 }
 
@@ -167,7 +184,10 @@ fn add_sp_at(s: Session, at: u64) -> i64 {
 fn insn_at(s: Session, addr: u64) -> u64 {
     let r = src_read(s, addr, 4)
     if !r.ok { return 0 }
-    (r.data[0] as int as u64) + ((r.data[1] as int as u64) << 8) + ((r.data[2] as int as u64) << 16) + ((r.data[3] as int as u64) << 24)
+    r.data[0] as int as u64 +
+        (r.data[1] as int as u64 << 8) +
+        (r.data[2] as int as u64 << 16) +
+        (r.data[3] as int as u64 << 24)
 }
 
 /// A return address as code: a frame of the system's arm64e libraries may hold it signed (pointer
@@ -198,7 +218,7 @@ fn unwind_arm64(s: Session, f: Frame, level: int) -> Frame ! {no_caller} {
             basis = "prologue"
         } else {
             let pro = arm_scan(s, start, f.pc)
-            if f.pc < pro.end || (pro.end == start && f.pc == start) {
+            if f.pc < pro.end || pro.end == start && f.pc == start {
                 cfa = sp + pro.delta
                 if pro.saved {
                     fp_at = (cfa as i64 + pro.saved_rel) as u64
@@ -240,7 +260,7 @@ fn unwind_arm64(s: Session, f: Frame, level: int) -> Frame ! {no_caller} {
             lr_at = fp + 8
             basis = "compact"
         } else if mode == 33554432 && level == 0 {
-            cfa = sp + ((enc >> 12) & 4095) * 16
+            cfa = sp + (enc >> 12 & 4095) * 16
             basis = "compact"
         } else {
             // no usable compact entry: the frame-pointer chain
@@ -262,5 +282,13 @@ fn unwind_arm64(s: Session, f: Frame, level: int) -> Frame ! {no_caller} {
     regs[30] = ra
     regs[31] = cfa
     regs[32] = ra
-    Frame { pc: ra, cfa: cfa, regs: regs, func: -1, fallback: basis == "frame-pointer", cfa_ok: true, basis: basis }
+    Frame {
+        pc: ra,
+        cfa: cfa,
+        regs: regs,
+        func: -1,
+        fallback: basis == "frame-pointer",
+        cfa_ok: true,
+        basis: basis,
+    }
 }

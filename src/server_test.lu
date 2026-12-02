@@ -1,4 +1,5 @@
 //! member: false
+
 // sniff-server's replies (Stop Reply Packets, General Query Packets, Target Description Format) and the protocol's
 // signal numbers as the pinned gdbserver was measured to send them (tests/server-signals.tsv).
 use server
@@ -50,7 +51,10 @@ fn signal_map_row() {
 
 fn stop_reply_row() {
     // T AA, the stop's reason when it has one, then thread:TID; (Stop Reply Packets), the signal by its protocol number
-    let usr1 = server.stop_reply(10, 1234, "", 0) else |e| { print("FAIL server-stop-reply {e}"); return }
+    let usr1 = server.stop_reply(10, 1234, "", 0) else |e| {
+        print("FAIL server-stop-reply {e}")
+        return
+    }
     assert(usr1 == "T1ethread:4d2;")
     let sw = server.stop_reply(5, 1234, "swbreak", 0) else { return }
     assert(sw == "T05swbreak:;thread:4d2;")
@@ -92,7 +96,10 @@ fn supported_row() {
     // list with names, no-ack mode, the actions in vCont?'s reply, and the swbreak stop reason; nothing else (no
     // multiprocess, no Host I/O)
     let s = server.supported_reply() else |e| { print("FAIL server-supported {e}"); return }
-    assert(s == "PacketSize=4000;qXfer:features:read+;qXfer:threads:read+;QStartNoAckMode+;vContSupported+;swbreak+")
+    assert(
+        s ==
+            "PacketSize=4000;qXfer:features:read+;qXfer:threads:read+;QStartNoAckMode+;vContSupported+;swbreak+",
+    )
     print("PASS server-supported")
 }
 
@@ -100,7 +107,10 @@ fn description_row() {
     // the stub's own description, written from the Target Description Format and i386 Features nodes, read back by
     // sniff's own description reader: the i386 core complete, the SSE feature, fs_base and gs_base, and no AVX
     let text = server.description() else |e| { print("FAIL server-description {e}"); return }
-    let d = remote.parse(text, none()) else |e| { print("FAIL server-description parse {e}"); return }
+    let d = remote.parse(text, none()) else |e| {
+        print("FAIL server-description parse {e}")
+        return
+    }
     assert(d.architecture == "i386:x86-64")
     assert(remote.missing_i386_core(d).len == 0)
     assert(d.features.len == 3)
@@ -120,7 +130,10 @@ fn description_row() {
 fn listen_row() {
     // the default is loopback: `:PORT` and `localhost:PORT` listen on 127.0.0.1, and 127.x.y.z is loopback; any other
     // HOST must be asked for by name (--non-loopback), because whoever connects controls the program
-    let any = server.listen_address(":1234", false) else |e| { print("FAIL server-listen-address {e}"); return }
+    let any = server.listen_address(":1234", false) else |e| {
+        print("FAIL server-listen-address {e}")
+        return
+    }
     assert(any.host == "127.0.0.1" && any.port == 1234)
     let named = server.listen_address("localhost:1234", false) else { return }
     assert(named.host == "127.0.0.1")
@@ -145,10 +158,18 @@ fn listen_row() {
 
 fn requests_row() {
     // each request's kind and fields (Packets, General Query Packets); anything else is the empty reply's
-    let m = server.request("m401000,4".bytes()) else |e| { print("FAIL server-requests {e}"); return }
+    let m = server.request("m401000,4".bytes()) else |e| {
+        print("FAIL server-requests {e}")
+        return
+    }
     assert(m.kind == server.req_read && m.addr == 4198400 && m.len == 4)
     let w = server.request("M401000,2:cc90".bytes()) else { return }
-    assert(w.kind == server.req_write && w.len == 2 && w.data[0] as int == 204 && w.data[1] as int == 144)
+    assert(
+        w.kind == server.req_write &&
+            w.len == 2 &&
+            w.data[0] as int == 204 &&
+            w.data[1] as int == 144,
+    )
     let z = server.request("Z0,401136,1".bytes()) else { return }
     assert(z.kind == server.req_insert && z.num == 0 && z.addr == 4198710 && z.len == 1)
     let wz = server.request("z2,404028,4".bytes()) else { return }
@@ -172,8 +193,12 @@ fn requests_row() {
     let p = server.request("p10".bytes()) else { return }
     assert(p.kind == server.req_reg && p.num == 16)
     let x = server.request("qXfer:features:read:target.xml:0,fff".bytes()) else { return }
-    assert(x.kind == server.req_features && x.annex == "target.xml" && x.offset == 0 && x.len == 4095)
-    let sup = server.request("qSupported:multiprocess+;swbreak+;vContSupported+".bytes()) else { return }
+    assert(
+        x.kind == server.req_features && x.annex == "target.xml" && x.offset == 0 && x.len == 4095,
+    )
+    let sup = server.request("qSupported:multiprocess+;swbreak+;vContSupported+".bytes()) else {
+        return
+    }
     assert(sup.kind == server.req_supported)
     let no_ack = server.request("QStartNoAckMode".bytes()) else { return }
     assert(no_ack.kind == server.req_no_ack)
@@ -200,9 +225,15 @@ fn threads_xml_row() {
     let no_names: List[str] = []
     assert(server.threads_xml(none, no_names) == "<?xml version=\"1.0\"?>\n<threads>\n</threads>\n")
     let x = server.threads_xml([1234, 1235], ["prog", ""])
-    assert(x == "<?xml version=\"1.0\"?>\n<threads>\n<thread id=\"4d2\" name=\"prog\"/>\n<thread id=\"4d3\"/>\n</threads>\n")
+    assert(
+        x ==
+            "<?xml version=\"1.0\"?>\n<threads>\n<thread id=\"4d2\" name=\"prog\"/>\n<thread id=\"4d3\"/>\n</threads>\n",
+    )
     let odd = server.threads_xml([1], ["a<b&\"c\">"])
-    assert(odd == "<?xml version=\"1.0\"?>\n<threads>\n<thread id=\"1\" name=\"a&lt;b&amp;&quot;c&quot;&gt;\"/>\n</threads>\n")
+    assert(
+        odd ==
+            "<?xml version=\"1.0\"?>\n<threads>\n<thread id=\"1\" name=\"a&lt;b&amp;&quot;c&quot;&gt;\"/>\n</threads>\n",
+    )
     print("PASS server-threads-xml")
 }
 
@@ -211,7 +242,7 @@ fn fxsave(swd: int, ftw: int) -> List[byte] {
     var i: int = 0
     while i < 512 { (mut b).push(0 as byte); i += 1 }
     b[2] = (swd & 255) as byte
-    b[3] = ((swd >> 8) & 255) as byte
+    b[3] = (swd >> 8 & 255) as byte
     b[4] = ftw as byte
     b
 }

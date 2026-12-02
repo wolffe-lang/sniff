@@ -46,7 +46,10 @@ pub fn dump_str_offsets(mut o: Out, data: List[byte], s: readers.DebugSections) 
         let t = readers.dwarf_index_header(data, mut c, readers.dwarf_index_str_offsets)?
         let at = (t.start - start) as u64
         let length = index_length(t)
-        line(mut o, "0x{hex8(at)}: Contribution size = {length}, Format = {index_format(t.offset_size)}, Version = {t.version}")
+        line(
+            mut o,
+            "0x{hex8(at)}: Contribution size = {length}, Format = {index_format(t.offset_size)}, Version = {t.version}",
+        )
         var i: int = 0
         while i < t.count {
             var work = readers.cursor(0, 0, 1000)
@@ -55,7 +58,11 @@ pub fn dump_str_offsets(mut o: Out, data: List[byte], s: readers.DebugSections) 
             let shown = if t.offset_size == 8 { hex16(value) } else { hex8(value) }
             put(mut o, "0x{hex8(entry)}: {shown} \"")
             if value < s.str.span.length as u64 {
-                var text = readers.cursor(s.str.span.start + value as int, s.str.span.start + s.str.span.length, 100000000)
+                var text = readers.cursor(
+                    s.str.span.start + value as int,
+                    s.str.span.start + s.str.span.length,
+                    100000000,
+                )
                 let span = readers.cstring(data, mut text)?
                 put_escaped(mut o, data, span)
             }

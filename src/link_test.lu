@@ -1,4 +1,5 @@
 //! member: false
+
 // The transport and its stand-in stub (sniff's own code over loopback sockets, scripted replies written before the
 // client speaks). First row: std.net itself, a loopback round trip, which needs the package's `net` capability.
 
@@ -26,7 +27,22 @@ struct Pair {
     srv: net.Listener,
 }
 
-fn pair(ms: int) -> Pair ! {refused, timeout, closed, io, invalid, packet_too_long, reply_too_long, unescaped_byte, bad_hex, bad_escape, bad_run_length, notification_refused, resend_limit, reply_timeout} {
+fn pair(ms: int) -> Pair ! {
+    refused,
+    timeout,
+    closed,
+    io,
+    invalid,
+    packet_too_long,
+    reply_too_long,
+    unescaped_byte,
+    bad_hex,
+    bad_escape,
+    bad_run_length,
+    notification_refused,
+    resend_limit,
+    reply_timeout,
+} {
     var srv = net.listen(net.loopback(0))?
     let port = net.port(srv)?
     var link = remote.open(net.loopback(port))?
@@ -76,7 +92,10 @@ fn text(d: List[byte]) -> str {
 fn request_row() {
     var p = pair(remote.reply_ms) else { print("FAIL remote-link-request setup"); return }
     says(mut p.stub, "+$OK#9a")
-    let r = remote.request(mut p.link, "g") else |e| { print("FAIL remote-link-request {e}"); return }
+    let r = remote.request(mut p.link, "g") else |e| {
+        print("FAIL remote-link-request {e}")
+        return
+    }
     assert(text(r) == "OK")
     assert(heard(mut p.stub) == "$g#67+")
     done(take p)
@@ -86,7 +105,10 @@ fn request_row() {
 fn nack_row() {
     var p = pair(remote.reply_ms) else { return }
     says(mut p.stub, "-+$OK#9a")
-    let r = remote.request(mut p.link, "g") else |e| { print("FAIL remote-link-nack-resend {e}"); return }
+    let r = remote.request(mut p.link, "g") else |e| {
+        print("FAIL remote-link-nack-resend {e}")
+        return
+    }
     assert(text(r) == "OK")
     assert(heard(mut p.stub) == "$g#67$g#67+")
     done(take p)
@@ -115,7 +137,10 @@ fn ack_timeout_row() {
 fn bad_sum_row() {
     var p = pair(remote.reply_ms) else { return }
     says(mut p.stub, "+$OK#00$OK#9a")
-    let r = remote.request(mut p.link, "g") else |e| { print("FAIL remote-link-bad-sum {e}"); return }
+    let r = remote.request(mut p.link, "g") else |e| {
+        print("FAIL remote-link-bad-sum {e}")
+        return
+    }
     assert(text(r) == "OK")
     assert(heard(mut p.stub) == "$g#67-+")
     done(take p)
@@ -147,7 +172,10 @@ fn binary_row() {
     let data: List[byte] = [108 as byte, 125 as byte, 93 as byte, 120 as byte]
     let sum: List[byte] = [remote.checksum(data) as byte]
     says(mut p.stub, "+$l}}]x#" + remote.hex_encode(sum))
-    let r = remote.request_binary(mut p.link, "qXfer:features:read:target.xml:0,1000") else |e| { print("FAIL remote-link-binary {e}"); return }
+    let r = remote.request_binary(mut p.link, "qXfer:features:read:target.xml:0,1000") else |e| {
+        print("FAIL remote-link-binary {e}")
+        return
+    }
     assert(r.len == 3 && r[0] as int == 108 && r[1] as int == 125 && r[2] as int == 120)
     done(take p)
     print("PASS remote-link-binary")

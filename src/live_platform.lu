@@ -1,4 +1,5 @@
 //! member: false
+
 // Live platform rows: a traced child, run on the hosts that have a process
 // backend (Linux x86-64 and macOS arm64).
 //   live_platform PROG-EXIT3
@@ -48,7 +49,11 @@ fn env_row(exits: str) {
     assert(platform.target_cont(t, 0) == 0)
     let st = platform.target_wait(t)
     assert(platform.status_exited(st) && platform.status_exit_code(st) == 0)
-    if fs.exists("/proc/self/environ") { print("PASS platform-spawn-env") } else { print("SKIP platform-spawn-env reason=no /proc to read it from") }
+    if fs.exists("/proc/self/environ") {
+        print("PASS platform-spawn-env")
+    } else {
+        print("SKIP platform-spawn-env reason=no /proc to read it from")
+    }
 }
 
 /// The descriptors `sniff --dap` waits on and reads, and a program started with its standard streams given.

@@ -129,7 +129,10 @@ fn main() {
     assert(c.note_segments[0].offset == 176 && c.note_segments[0].align == 4)
     assert(c.segments[0].vaddr == 4096 && c.segments[0].filesz == 16 && c.segments[0].memsz == 32)
     assert(c.notes[0].kind == 3 && c.notes[0].owner.length == 4 && c.notes[0].desc.length == 136)
-    assert(readers.core_owner_is(data, c.notes[1], "CORE") && !readers.core_owner_is(data, c.notes[1], "LINUX"))
+    assert(
+        readers.core_owner_is(data, c.notes[1], "CORE") &&
+            !readers.core_owner_is(data, c.notes[1], "LINUX"),
+    )
     print("PASS core-gcore-layout")
     let threads = readers.core_threads(data, c) else { assert(false); return }
     assert(threads.len == 1 && threads[0].pid == 4243 && threads[0].cursig == 11)
@@ -140,11 +143,18 @@ fn main() {
     assert(readers.core_auxv(data, c, 9) == 4198432 && readers.core_auxv(data, c, 3) == 0)
     let files = readers.core_files(data, c, 100, 100000) else { assert(false); return }
     // the offset is in pages of the note's page size: 3 pages of 4096 bytes
-    assert(files.len == 1 && files[0].start == 4096 && files[0].end == 8192 && files[0].offset == 12288)
+    assert(
+        files.len == 1 &&
+            files[0].start == 4096 &&
+            files[0].end == 8192 &&
+            files[0].offset == 12288,
+    )
     assert(files[0].name.length == 2 && data[files[0].name.start] as int == 47)
     print("PASS core-descriptors")
     assert(readers.core_segment_of(c, 4096, 16) == 0 && readers.core_segment_of(c, 4100, 16) == -1)
-    assert(readers.core_segment_at(c, 4100 + 16) == 0 && readers.core_segment_at(c, 4096 + 32) == -1)
+    assert(
+        readers.core_segment_at(c, 4100 + 16) == 0 && readers.core_segment_at(c, 4096 + 32) == -1,
+    )
     print("PASS core-segments")
     // p_align 8 lays the notes at 8; 0, 1, 2 and 4 at 4; another is refused; notes laid at 4 are not read at 8
     let eight = core(8, 8)

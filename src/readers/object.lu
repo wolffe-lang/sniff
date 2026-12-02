@@ -51,6 +51,7 @@ pub error ObjectError = {
 
 /// DebugSections.format of an ELF64 x86-64 file.
 pub const object_elf: int = 1
+
 /// DebugSections.format of a Mach-O 64 arm64 file.
 pub const object_macho: int = 2
 
@@ -129,7 +130,13 @@ fn object_empty() -> DebugSections {
     }
 }
 
-fn object_assign(mut s: DebugSections, data: List[byte], name: ByteSpan, section: ObjectSection, macho: bool) {
+fn object_assign(
+    mut s: DebugSections,
+    data: List[byte],
+    name: ByteSpan,
+    section: ObjectSection,
+    macho: bool,
+) {
     let p = if macho { "__" } else { "." }
     if span_is(data, name, "{p}debug_info") { s.info = section; return }
     if span_is(data, name, "{p}debug_abbrev") { s.abbrev = section; return }
@@ -157,7 +164,7 @@ fn object_assign(mut s: DebugSections, data: List[byte], name: ByteSpan, section
 pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
     if data.len < 4 { return unsupported_object_format }
     var s = object_empty()
-    let magic = (data[0] as int) | (data[1] as int) << 8 | (data[2] as int) << 16 | (data[3] as int) << 24
+    let magic = data[0] as int | data[1] as int << 8 | data[2] as int << 16 | data[3] as int << 24
     if magic == 1179403647 {
         let elf = elf_read(data, 131072, 1048576, 100000000)?
         s.format = object_elf
@@ -166,9 +173,16 @@ pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
             let kind = elf.sections[i].kind
             var span = ByteSpan { start: 0, length: 0 }
             if kind != 8 && kind != 0 {
-                span = ByteSpan { start: elf.sections[i].offset as int, length: elf.sections[i].size as int }
+                span = ByteSpan {
+                    start: elf.sections[i].offset as int,
+                    length: elf.sections[i].size as int,
+                }
             }
-            let section = ObjectSection { span: span, address: elf.sections[i].address, present: true }
+            let section = ObjectSection {
+                span: span,
+                address: elf.sections[i].address,
+                present: true,
+            }
             object_assign(mut s, data, elf.sections[i].name, section, false)
             i += 1
         }
@@ -187,7 +201,11 @@ pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
                     length: mach.sections[i].size as int,
                 }
             }
-            let section = ObjectSection { span: span, address: mach.sections[i].address, present: true }
+            let section = ObjectSection {
+                span: span,
+                address: mach.sections[i].address,
+                present: true,
+            }
             object_assign(mut s, data, mach.sections[i].name, section, true)
             i += 1
         }
