@@ -491,6 +491,6 @@ pub fn base_value_for_test(enc: u64, size: int, bytes: List[byte], top: bool) ->
         readers.DwarfAttribute { entry: 0, attribute: 62, value: a },
         readers.DwarfAttribute { entry: 0, attribute: 11, value: b },
     ]
-    let s = session_new(copy p)
+    let s = session_new(take copy p)
     format_bytes(p, s, 0, bytes, top)
 }
