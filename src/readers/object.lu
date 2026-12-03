@@ -300,7 +300,8 @@ pub fn object_load(mut data: List[byte], mut s: DebugSections, mode: str) -> () 
     let all = mode == "--all"
     let session = mode == "--session"
     let info = all || session || mode == "--debug-info"
-    if info { object_inflate(mut data, mut s.info)? }
+    let expressions = mode == "--debug-loc" || mode == "--debug-loclists" || mode == "--eh-frame" || mode == "--debug-frame"
+    if info || expressions { object_inflate(mut data, mut s.info)? }
     if info || mode == "--debug-abbrev" { object_inflate(mut data, mut s.abbrev)? }
     if info || mode == "--debug-line" { object_inflate(mut data, mut s.line)?; object_inflate(mut data, mut s.line_str)? }
     if info || mode == "--debug-line" || mode == "--debug-str-offsets" { object_inflate(mut data, mut s.str)? }
