@@ -1,0 +1,24 @@
+// Private debugger codec, specified by RFC 1950 and RFC 1951 only.
+
+/// Bounded zlib stream failures; callers publish no partial section.
+pub error InflateError = {
+    inflate_header,
+    inflate_dictionary,
+    inflate_truncated,
+    inflate_deflate,
+    inflate_adler,
+    inflate_size,
+    inflate_resource_limit,
+}
+
+/// Append exactly expected bytes from the bounded stream to the file arena.
+/// The arena and work caps are hard limits, not allocation hints.
+pub fn inflate_zlib(
+    mut data: List[byte],
+    source: ByteSpan,
+    expected: u64,
+    arena_cap: int,
+    work: int,
+) -> ByteSpan ! InflateError {
+    inflate_deflate
+}

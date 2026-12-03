@@ -248,5 +248,23 @@
     "session-dap-frame",
     "session-dap-variable",
     "session-dap-stopped"
+  ],
+  "compression_test.lu": [
+    "inflate-stored",
+    "inflate-fixed-overlap-length258",
+    "inflate-dynamic-literal-only",
+    "inflate-multiblock-distance32768",
+    "inflate-header",
+    "inflate-window-header",
+    "inflate-dictionary",
+    "inflate-adler",
+    "inflate-size",
+    "inflate-reserved-block",
+    "inflate-stored-complement",
+    "inflate-reserved-length",
+    "inflate-reserved-distance",
+    "inflate-distance-before-start",
+    "inflate-resource-caps",
+    "inflate-truncation-rollback"
   ]
 }
