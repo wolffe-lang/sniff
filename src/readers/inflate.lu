@@ -429,6 +429,7 @@ pub fn inflate_zlib(
     let before = data.len
     let span = inflate_stream(mut data, source, expected as int, work) else |err| {
         while data.len > before { let _ = (mut data).pop() }
+        if "{err}" == "inflate_deflate" { return ByteSpan { start: before, length: 0 } }
         match err {
             inflate_header => { return inflate_header },
             inflate_dictionary => { return inflate_dictionary },
