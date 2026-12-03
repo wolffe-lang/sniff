@@ -116,6 +116,14 @@ bash tools/gate macos                # SDK tools; downloads only pinned wolf/lup
 SNIFF_CPUS=0 bash tools/in-container  # Docker; bounded Linux fixture and oracle gates
 ```
 
+The compressed ELF matrix is `tools/test-compression.py`; it compares raw section
+bytes, dump modes and live sessions on gABI and legacy twins. The pinned
+llvm-dwarfdump cannot decode legacy `.zdebug` sections, so those dump rows use a
+separately named same-program twin reference, not direct legacy oracle agreement.
+Only the path header line changes; readelf's separate legacy rule changes only
+section titles. The matrix preserves deliberately failing changed-byte,
+wrong-program and overbroad-mapping controls beside its evidence.
+
 The SMP kernel input is separate from the original one-processor fixture. Build the exact PAX commit and artifacts
 recorded in `tests/s8b-prediction.json`, then run the pinned image's GDB and QEMU with:
 
