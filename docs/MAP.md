@@ -113,6 +113,33 @@ with its pinned oracle on every built fixture, full bytes and exit status.
 mode. `tests/evidence/linux/reader-caps.json` records the measured counter
 maxima behind each cap.
 
+### Compressed ELF debug sections
+
+The ELF metadata reader retains compressed payload spans without decoding them.
+`object_load` materialises a consumer's section dependencies on first request:
+gABI `SHF_COMPRESSED` with `ELFCOMPRESS_ZLIB`, or legacy `.zdebug*` envelopes.
+It appends output to the file-owned byte arena, preserving all existing spans,
+then caches the decoded span and uncompressed alignment in the section descriptor.
+Repeated requests retain one inflated copy; dropping the file drops its cache.
+The arena, including input, padding and inflated sections, is capped at 64 MiB;
+each inflate has a 100-million-unit work cap. No header value is an unchecked
+allocation size. Failed output and padding are rolled back before returning.
+
+The private RFC 1950/1951 codec reads stored, fixed and dynamic Huffman blocks,
+checks the zlib header, window and Adler-32, and requires the declared output
+size exactly. Preset dictionaries, malformed streams and truncation have named
+errors. Zstd and unknown compression types have separate section-local refusals;
+unrequested sections do not prevent symbol dumps. Mach-O's `__zdebug` refusal
+is unchanged. ELF32, big-endian ELF and additional machines remain outside the
+container profile.
+
+`tools/test-compression.py` makes gABI and legacy twins of the reader corpus
+with objcopy, compares length-framed section bytes with the uncompressed twin,
+compares dump output with the pinned oracle on the same file, and compares
+breakpoint/backtrace/locals/print sessions with their uncompressed twins and gdb.
+The pinned wolf does not emit compressed sections itself; its fixtures are
+compressed by objcopy like the C fixtures.
+
 Stated boundaries that remain:
 - The DWARF 5 file-zero ambiguity stays as published; no DWARF 6 rewrite.
 - Vendor names appear only when a recorded fixture or a synthetic probe shows them.
