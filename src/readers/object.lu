@@ -172,9 +172,9 @@ fn object_assign(
     if span_has_suffix(data, name, ".dwo") { s.has_split_dwarf = true }
 }
 
-/// Locate the dump sections of an ELF64 or Mach-O 64 file. Unsupported
-/// containers, compressed sections and malformed tables are refused by the
-/// container readers; split DWARF sections are recorded for refusal.
+/// Locate sections without inflating ELF payloads. Unsupported containers and
+/// malformed metadata are refused by the container readers; split DWARF is
+/// recorded for refusal. Mach-O's compressed-section refusal is unchanged.
 pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
     if data.len < 4 { return unsupported_object_format }
     var s = object_empty()

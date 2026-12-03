@@ -142,7 +142,7 @@ def main():
     if not a.dry:
         for cc in ('gcc', 'clang'):
             original = (a.sessions / ('c/calls/' + cc + '-O0/prog')).resolve()
-            script = ['break main.c:6', 'run', 'continue', 'continue', 'bt', 'info locals', 'print n']
+            script = ['break main.c:7', 'run', 'continue', 'continue', 'bt', 'info locals', 'print n']
             # Same absolute input path for both debuggers; same commands and byte comparison.
             for form in ('zlib', 'zlib-gnu'):
                 work = a.out / 'sessions' / cc / form
