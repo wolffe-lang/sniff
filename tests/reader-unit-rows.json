@@ -27,6 +27,7 @@
     "elf-truncation-offsets",
     "elf-links-strings",
     "elf-resource-limits",
+    "elf-compressed-metadata-lazy",
     "elf-named-refusals",
     "elf-program-headers-and-shared",
     "elf-invalid-symbol-layouts",

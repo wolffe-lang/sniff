@@ -134,8 +134,15 @@ fn main() {
     put(mut data, 16, 1, 2)
     expect_bad(data, "elf_unsupported_relocatable")
     data = fixture()
-    put(mut data, 136, 2048, 8)
-    expect_bad(data, "elf_unsupported_compression")
+    // Compressed debug payloads are opaque at metadata-open time.
+    put(mut data, 328, 2048, 8)
+    let compressed = readers.elf_read(data, 100, 100, 10000) else {
+        print("FAIL elf-compressed-metadata-lazy")
+        assert(false)
+        return
+    }
+    assert(compressed.sections[4].flags & 2048 != 0)
+    print("PASS elf-compressed-metadata-lazy")
     print("PASS elf-named-refusals")
     data = fixture()
     put(mut data, 16, 3, 2)
