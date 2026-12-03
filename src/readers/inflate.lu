@@ -429,7 +429,15 @@ pub fn inflate_zlib(
     let before = data.len
     let span = inflate_stream(mut data, source, expected as int, work) else |err| {
         while data.len > before { let _ = (mut data).pop() }
-        return err
+        match err {
+            inflate_header => { return inflate_header },
+            inflate_dictionary => { return inflate_dictionary },
+            inflate_truncated => { return inflate_truncated },
+            inflate_deflate => { return inflate_deflate },
+            inflate_adler => { return inflate_adler },
+            inflate_size => { return inflate_size },
+            inflate_resource_limit => { return inflate_resource_limit },
+        }
     }
     span
 }
