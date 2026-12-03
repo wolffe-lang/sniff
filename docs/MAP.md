@@ -134,11 +134,19 @@ is unchanged. ELF32, big-endian ELF and additional machines remain outside the
 container profile.
 
 `tools/test-compression.py` makes gABI and legacy twins of the reader corpus
-with objcopy, compares length-framed section bytes with the uncompressed twin,
-compares dump output with the pinned oracle on the same file, and compares
-breakpoint/backtrace/locals/print sessions with their uncompressed twins and gdb.
-The pinned wolf does not emit compressed sections itself; its fixtures are
-compressed by objcopy like the C fixtures.
+with objcopy and compares length-framed section bytes with the uncompressed twin.
+gABI dumps and symbol dumps use direct oracle agreement on the same file. The
+pinned llvm-dwarfdump does not decode legacy `.zdebug` payloads, so separately
+named `compression-dump-reference` rows compare those dumps with the oracle on
+the uncompressed twin. An allocated-section fingerprint binds both files to the
+same program; only the first path header line is normalised. Readelf legacy
+twins use a separate section-title-only `.zdebug_` to `.debug_` rule, guarded
+against changes to attribute text. Unit tests and real-output subprocess
+controls reject changed sniff bytes, a wrong program and an overbroad mapper.
+These reference rows are never reported as direct legacy oracle agreement.
+Breakpoint/backtrace/locals/print sessions compare with the uncompressed twins
+and live gdb. The pinned wolf does not emit compressed sections itself; its
+fixtures are compressed by objcopy like the C fixtures.
 
 Stated boundaries that remain:
 - The DWARF 5 file-zero ambiguity stays as published; no DWARF 6 rewrite.

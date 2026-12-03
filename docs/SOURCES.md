@@ -19,6 +19,14 @@ documents the gABI and legacy fixture-making options and `.zdebug` renaming.
 Only these specifications and black-box fixtures inform the codec; no zlib,
 miniz, libdeflate, zstd, debugger or DWARF-library implementation was read.
 
+Binary observations of the pinned LLVM 18 oracle show that it does not decode
+legacy `.zdebug` payloads. Those dump comparisons therefore use the oracle on
+the uncompressed twin of the same program, with an allocated-section identity
+check and only the first file-path line normalised. Direct gABI and symbol
+comparisons remain byte-exact on the same file. Readelf decodes the legacy
+payloads but prints `.zdebug` in section-title lines; only those exact title
+lines are mapped for its twin comparison, never attribute or body text.
+
 ## Consulted for S0 (2026-11-05)
 
 The complete DWARF chapters below were reviewed through a standards-only
