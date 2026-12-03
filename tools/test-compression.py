@@ -3,9 +3,12 @@
 
 Run inside the pinned Linux oracle image, after build-fixtures.py and
 build-session.py. objcopy is a fixture maker only. No codec library source
-is read. File-header paths (dump) and executable paths plus the session
-harness's existing named normalisations (sessions) are the only changes
-made to output before comparison. Every original and twin is preserved.
+is read. gABI and symbol rows compare the oracle on the same artifact directly.
+The pinned llvm-dwarfdump does not decode legacy .zdebug payloads: those dump
+rows use the oracle on the uncompressed twin, bound to allocated program bytes,
+and normalise only the first path line. readelf legacy twin rows separately
+normalise exact section titles, never attribute text. Session rules are the
+existing named normalisations plus executable paths. Every twin is preserved.
 """
 import argparse
 import hashlib
@@ -13,10 +16,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,7 +58,11 @@ def sections(path):
 
 
 def header_path(text, path):
-    return text.replace((str(path) + ':\tfile format ').encode(), b'<FILE>:\tfile format ', 1)
+    first, newline, body = text.partition(b'\n')
+    prefix = (str(path) + ':\tfile format ').encode()
+    if first.startswith(prefix):
+        return b'<FILE>:\tfile format ' + first[len(prefix):] + newline + body
+    return text
 
 
 def session_path(text, path):
@@ -62,24 +71,55 @@ def session_path(text, path):
 
 
 def program_key(path):
-    """Identity scaffold; compression-invariant identity is tested separately."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Bind twins to allocated program bytes, never to their debug encoding."""
+    data = path.read_bytes()
+    h = hashlib.sha256(b'allocated-elf-program-v1\0')
+    # Identification/profile, entry and processor flags; not file-table offsets.
+    h.update(data[:9] + data[16:32] + data[48:52])
+    allocated = [(name, sec) for name, sec in sections(path).items() if sec[2] & 2]
+    if not allocated:
+        raise ValueError('compression-program-identity-no-allocated-sections')
+    for name, sec in sorted(allocated):
+        h.update(name.encode() + b'\0')
+        h.update(struct.pack('<IQQQQQ', sec[1], sec[2], sec[3], sec[5], sec[8], sec[9]))
+        if sec[1] != 8:
+            offset, size = sec[4:6]
+            if offset > len(data) or size > len(data) - offset:
+                raise ValueError('compression-program-identity-bounds')
+            h.update(data[offset:offset + size])
+    return h.hexdigest()
 
 
 def dump_reference_verdict(got_rc, got, got_path, ref_rc, reference, ref_path,
                            identity, reference_identity):
-    """Strict baseline before the legacy-oracle reference rule."""
+    """Legacy reference rule: same program, same bytes except its path line."""
+    if identity != reference_identity:
+        return 'program-identity'
     if got_rc != ref_rc:
         return 'exit'
-    return '' if got == reference else 'stdout'
+    for text, path in ((got, got_path), (reference, ref_path)):
+        if text.partition(b'\n')[0] != (str(path) + ':\tfile format elf64-x86-64').encode():
+            return 'header'
+    return '' if header_path(got, got_path) == header_path(reference, ref_path) else 'stdout'
+
+
+READELF_TITLE = re.compile(rb'^(Contents of the )\.zdebug_([A-Za-z0-9_]+)( section:)$')
 
 
 def readelf_titles(text):
-    return text
+    """Only exact unindented section-title lines lose the legacy z prefix."""
+    return b'\n'.join(READELF_TITLE.sub(rb'\1.debug_\2\3', line) for line in text.split(b'\n'))
 
 
 def readelf_twin_verdict(got, reference, normalise=None):
-    return '' if got == reference else 'stdout'
+    mapped = (normalise or readelf_titles)(got)
+    before, after = got.split(b'\n'), mapped.split(b'\n')
+    if len(before) != len(after):
+        return 'non-title-mapping'
+    for old, new in zip(before, after):
+        if new != READELF_TITLE.sub(rb'\1.debug_\2\3', old):
+            return 'non-title-mapping'
+    return '' if mapped == reference else 'stdout'
 
 
 def main():
@@ -117,11 +157,30 @@ def main():
         failures += not good
         print(('PASS ' if good else 'FAIL ') + name + (' ' + detail if detail else ''), flush=True)
 
+    def negative_control(kind, got_file, reference=None, got_program=None, reference_program=None):
+        argv = [sys.executable, '-I', ROOT / 'tools/compression-control.py',
+                '--kind', kind, '--got', got_file]
+        if reference is not None:
+            argv += ['--reference', reference, '--got-program', got_program,
+                     '--reference-program', reference_program]
+        started = time.monotonic()
+        result = run(argv, ROOT, env)
+        log = got_file.parent / ('control-' + kind + '.log')
+        end = 'END compression-rule-control-%s exit=%d secs=%d\n' % (
+            kind, result.returncode, int(time.monotonic() - started))
+        log.write_bytes(result.stdout + result.stderr + end.encode())
+        log.with_suffix('.exit').write_text(str(result.returncode) + '\n')
+        prefix = b'FAIL compression-readelf-twin ' if kind == 'readelf-body' else b'FAIL compression-dump-reference '
+        check('compression-rule-control ' + kind,
+              result.returncode == 1 and result.stdout.startswith(prefix),
+              'expected-exit=1 observed-exit=%d artifact=%s' % (result.returncode, log))
+
     builds = json.loads((a.readers / 'builds.json').read_text())['fixtures']
     if a.dry:
         builds = builds[:1]
     for f in builds:
         original = (a.readers / f['id'] / 'prog').resolve()
+        original_key = program_key(original)
         metadata = sections(original)
         if f['id'].startswith('wolf/'):
             check('compression-producer-uncompressed ' + f['id'],
@@ -137,6 +196,11 @@ def main():
                 check('compression-fixture ' + f['id'] + '/' + form, False, made.stderr.decode(errors='replace'))
                 continue
             meta = sections(twin)
+            twin_key = program_key(twin)
+            if form == 'zlib-gnu':
+                check('compression-reference-program-identity ' + f['id'], twin_key == original_key)
+                print('ORACLE-GAP legacy .zdebug payloads are not decoded by the pinned llvm-dwarfdump; '
+                      'dump-reference rows use the uncompressed twin with only its path line normalised.')
             # objcopy may leave a small section raw; require at least one actual compressed section.
             check('compression-fixture ' + f['id'] + '/' + form,
                   any(h[2] & 2048 if form == 'zlib' else n.startswith('.zdebug') for n, h in meta.items()))
@@ -151,15 +215,47 @@ def main():
                 (work / (mode + '.oracle')).write_bytes(oracle.stdout)
                 (work / (mode + '.sniff')).write_bytes(got.stdout)
                 (work / (mode + '.err')).write_bytes(got.stderr)
-                check('compression-dump-oracle ' + f['id'] + '/' + form + '/' + mode,
-                      oracle.returncode == got.returncode and oracle.stdout == got.stdout)
+                if form == 'zlib-gnu' and mode != 'symbols':
+                    reference = run(dump.oracle_command(mode, 'linux', tools) + [original], ROOT, env)
+                    reference_file = work / (mode + '.reference')
+                    reference_file.write_bytes(reference.stdout)
+                    why = dump_reference_verdict(got.returncode, got.stdout, twin,
+                                                 reference.returncode, reference.stdout, original,
+                                                 twin_key, original_key)
+                    check('compression-dump-reference ' + f['id'] + '/' + form + '/' + mode,
+                          not why, 'rule=zdebug-reference-path reference=uncompressed reason=' + (why or 'equal'))
+                    if f['id'] == builds[0]['id'] and mode == 'debug-info':
+                        negative_control('dump-byte', work / (mode + '.sniff'), reference_file,
+                                         twin, original)
+                        other = next(item for item in builds if item['id'].split('/')[:2] != f['id'].split('/')[:2])
+                        wrong = (a.readers / other['id'] / 'prog').resolve()
+                        wrong_result = run(dump.oracle_command(mode, 'linux', tools) + [wrong], ROOT, env)
+                        if wrong_result.returncode != reference.returncode:
+                            raise ValueError('compression-control-wrong-program-oracle-exit')
+                        wrong_file = work / (mode + '.wrong-reference')
+                        wrong_file.write_bytes(wrong_result.stdout)
+                        negative_control('wrong-program', work / (mode + '.sniff'), wrong_file,
+                                         twin, wrong)
+                else:
+                    check('compression-dump-oracle ' + f['id'] + '/' + form + '/' + mode,
+                          oracle.returncode == got.returncode and oracle.stdout == got.stdout,
+                          'rule=direct-same-file')
                 check('compression-dump-twin ' + f['id'] + '/' + form + '/' + mode,
                       plain.returncode == got.returncode and header_path(plain.stdout, original) == header_path(got.stdout, twin))
             readelf = run(tools['symbols'] + ['-wi', twin], ROOT, env)
             plain_readelf = run(tools['symbols'] + ['-wi', original], ROOT, env)
             (work / 'readelf-wi').write_bytes(readelf.stdout)
+            if form == 'zlib-gnu':
+                why = readelf_twin_verdict(readelf.stdout, plain_readelf.stdout)
+                detail = 'rule=section-titles-only reason=' + (why or 'equal')
+                equal = not why
+                if f['id'] == builds[0]['id']:
+                    negative_control('readelf-body', work / 'readelf-wi')
+            else:
+                equal = readelf.stdout == plain_readelf.stdout
+                detail = 'rule=direct-bytes'
             check('compression-readelf-twin ' + f['id'] + '/' + form,
-                  readelf.returncode == plain_readelf.returncode == 0 and readelf.stdout == plain_readelf.stdout)
+                  readelf.returncode == plain_readelf.returncode == 0 and equal, detail)
     if not a.dry:
         for cc in ('gcc', 'clang'):
             original = (a.sessions / ('c/calls/' + cc + '-O0/prog')).resolve()
