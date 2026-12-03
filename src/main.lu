@@ -83,13 +83,13 @@ fn main() {
         eprint("error: resource_limit: input of {size} bytes exceeds {cap}")
         os_exit(1)
     }
-    let data = fs_read_bytes(path) else |err| {
+    var data = fs_read_bytes(path) else |err| {
         eprint("error: {err}: {path}")
         os_exit(1)
         return
     }
     var o = dump.out_new()
-    let result = dump.dump_file(mut o, path, data, mode)
+    let result = dump.dump_file(mut o, path, mut data, mode)
     dump.flush(mut o)
     let _ = result else |err| {
         eprint("error: {err}")

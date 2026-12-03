@@ -127,12 +127,6 @@ fn elf_section_at(data: List[byte], mut c: Cursor, at: int) -> ElfSection ! ElfE
     }
 }
 
-fn elf_legacy_compressed(data: List[byte], mut c: Cursor, name: ByteSpan) -> bool ! ElfError {
-    if name.length < 8 { return false }
-    let prefix = elf_uint(data, mut c, name.start, 8)?
-    prefix == 0x5f67756265647a2e
-}
-
 /// Read ELF64 little-endian x86-64 ET_EXEC/ET_DYN metadata and all symbol tables.
 /// Caps are caller-supplied and also bounded by 131072 sections/1048576 symbols.
 /// Work includes fixed reads, name scans and traversals; no input bytes are copied.
@@ -218,14 +212,13 @@ pub fn elf_read(
         elf_charge(mut c)?
         let section = elf_section_at(data, mut c, base + i * 64)?
         if i != 0 && section.kind != 0 {
-            if section.flags & 2048 != 0 { return elf_unsupported_compression }
             if section.alignment != 0 && section.alignment & section.alignment - 1 != 0 {
                 return elf_invalid_section
             }
-            if section.kind != 8 {
+            // Payload bounds are checked after resolving names, so a compressed
+            // section's truncated payload is refused only when requested.
+            if section.kind == 3 && section.flags & 2048 == 0 && section.size != 0 {
                 let _ = elf_range(data, section.offset, section.size)?
-            }
-            if section.kind == 3 && section.size != 0 {
                 let begin = section.offset as int
                 let first_byte = elf_uint(data, mut c, begin, 1)?
                 let last_byte = elf_uint(data, mut c, begin + section.size as int - 1, 1)?
@@ -244,12 +237,20 @@ pub fn elf_read(
             // gABI: SHT_NULL is inactive; its remaining fields are undefined.
             if sections[i].kind != 0 {
                 let span = elf_string(data, mut c, names, sections[i].name_index)?
-                let compressed = elf_legacy_compressed(data, mut c, span)?
                 sections[i].name = span
-                if compressed { return elf_unsupported_compression }
             }
             i += 1
         }
+    }
+    i = 1
+    while i < sections.len {
+        let section = copy sections[i]
+        let name = copy section.name
+        let legacy = name.length >= 8 && span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
+        if section.kind != 0 && section.kind != 8 && !(section.kind == 1 && (section.flags & 2048 != 0 || legacy)) {
+            let _ = elf_range(data, section.offset, section.size)?
+        }
+        i += 1
     }
     var indexes: List[int] = []
     i = 0

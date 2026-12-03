@@ -11,12 +11,17 @@ fn main() {
         eprint("usage: measure FILE")
         os_exit(2)
     }
-    let data = fs_read_bytes(args[0]) else |err| {
+    var data = fs_read_bytes(args[0]) else |err| {
         eprint("error: {err}")
         os_exit(1)
         return
     }
-    let s = readers.object_sections(data) else |err| {
+    var s = readers.object_sections(data) else |err| {
+        eprint("error: {err}")
+        os_exit(1)
+        return
+    }
+    readers.object_load(mut data, mut s, "--debug-info") else |err| {
         eprint("error: {err}")
         os_exit(1)
         return

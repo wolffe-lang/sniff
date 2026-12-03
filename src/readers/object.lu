@@ -71,6 +71,9 @@ pub struct ObjectSection {
     pub span: ByteSpan,
     pub address: u64,
     pub present: bool,
+    /// 0: file bytes or cached output; 1: gABI header; 2: legacy ZLIB header.
+    pub compression: int,
+    pub alignment: u64,
 }
 
 /// The debug and unwind sections the dump modes read, by container.
@@ -95,7 +98,7 @@ pub struct DebugSections {
 }
 
 fn object_absent() -> ObjectSection {
-    ObjectSection { span: ByteSpan { start: 0, length: 0 }, address: 0, present: false }
+    ObjectSection { span: ByteSpan { start: 0, length: 0 }, address: 0, present: false, compression: 0, alignment: 1 }
 }
 
 /// Byte-for-byte comparison of a bounded name span with ASCII text.
@@ -147,7 +150,8 @@ fn object_assign(
     section: ObjectSection,
     macho: bool,
 ) {
-    let p = if macho { "__" } else { "." }
+    let legacy = !macho && name.length >= 8 && span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
+    let p = if macho { "__" } else { if legacy { ".z" } else { "." } }
     if span_is(data, name, "{p}debug_info") { s.info = section; return }
     if span_is(data, name, "{p}debug_abbrev") { s.abbrev = section; return }
     if span_is(data, name, "{p}debug_line") { s.line = section; return }
@@ -163,7 +167,7 @@ fn object_assign(
     if span_is(data, name, "{p}debug_types") { s.types = section; return }
     // Mach-O section names are 16-byte fields: the oracle's long name is cut.
     if macho && span_is(data, name, "__debug_str_offs") { s.str_offsets = section; return }
-    if !macho && span_is(data, name, ".debug_str_offsets") { s.str_offsets = section; return }
+    if !macho && span_is(data, name, "{p}debug_str_offsets") { s.str_offsets = section; return }
     if macho && span_is(data, name, "__unwind_info") { s.has_compact_unwind = true; return }
     if span_has_suffix(data, name, ".dwo") { s.has_split_dwarf = true }
 }
@@ -183,15 +187,24 @@ pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
             let kind = elf.sections[i].kind
             var span = ByteSpan { start: 0, length: 0 }
             if kind != 8 && kind != 0 {
-                span = ByteSpan {
-                    start: elf.sections[i].offset as int,
-                    length: elf.sections[i].size as int,
+                let off = elf.sections[i].offset
+                let size = elf.sections[i].size
+                if off > data.len as u64 || size > data.len as u64 - off {
+                    // Preserve a safely representable invalid span for the lazy
+                    // section read; hostile unsigned offsets never narrow to int.
+                    span = ByteSpan { start: data.len, length: 1 }
+                } else {
+                    span = ByteSpan { start: off as int, length: size as int }
                 }
             }
+            let name = copy elf.sections[i].name
+            let legacy = name.length >= 8 && span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
             let section = ObjectSection {
                 span: span,
                 address: elf.sections[i].address,
                 present: true,
+                compression: if elf.sections[i].flags & 2048 != 0 && (elf.sections[i].flags & 2 != 0 || kind == 8 || legacy) { 3 } else { if legacy { 2 } else { if elf.sections[i].flags & 2048 != 0 { 1 } else { 0 } } },
+                alignment: elf.sections[i].alignment,
             }
             object_assign(mut s, data, elf.sections[i].name, section, false)
             i += 1
@@ -215,6 +228,8 @@ pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
                 span: span,
                 address: mach.sections[i].address,
                 present: true,
+                compression: 0,
+                alignment: 1 as u64 << mach.sections[i].alignment_power,
             }
             object_assign(mut s, data, mach.sections[i].name, section, true)
             i += 1
@@ -224,7 +239,80 @@ pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
     unsupported_object_format
 }
 
-/// Materialise only a consumer's required sections in the owned file arena.
+fn object_compression_uint(data: List[byte], at: int, width: int, big: bool) -> u64 {
+    var n: u64 = 0
+    var i = 0
+    while i < width {
+        let shift = if big { (width - 1 - i) * 8 } else { i * 8 }
+        n |= data[at + i] as int as u64 << shift as u64
+        i += 1
+    }
+    n
+}
+
+fn object_inflate(mut data: List[byte], mut section: ObjectSection) -> () ! ObjectError {
+    if section.compression == 0 || !section.present { return }
+    let at = section.span.start
+    let n = section.span.length
+    if at < 0 || n < 0 || at > data.len || n > data.len - at { return inflate_truncated }
+    var header = 24
+    var size: u64 = 0
+    var alignment: u64 = 1
+    if section.compression == 2 {
+        header = 12
+        if n < header { return inflate_truncated }
+        if object_compression_uint(data, at, 4, false) != 0x42494c5a { return elf_compression_header }
+        size = object_compression_uint(data, at + 4, 8, true)
+    } else {
+        if section.compression != 1 { return elf_compression_header }
+        if n < header { return inflate_truncated }
+        let kind = object_compression_uint(data, at, 4, false)
+        if kind == 2 { return elf_compression_zstd }
+        if kind != 1 { return elf_compression_unknown }
+        if object_compression_uint(data, at + 4, 4, false) != 0 { return elf_compression_header }
+        size = object_compression_uint(data, at + 8, 8, false)
+        alignment = object_compression_uint(data, at + 16, 8, false)
+        if alignment == 0 { alignment = 1 }
+        if alignment & (alignment - 1) != 0 { return elf_compression_header }
+    }
+    // The owned byte arena keeps every old span valid. Logical section offsets
+    // are relative to the new span; ch_addralign applies to that arena offset.
+    let cap = 67108864
+    let before = data.len
+    if before > cap || size > (cap - before) as u64 || alignment > cap as u64 { return inflate_resource_limit }
+    let pad = (alignment - before as u64 % alignment) % alignment
+    if pad > (cap - before) as u64 - size { return inflate_resource_limit }
+    var i: u64 = 0
+    while i < pad { (mut data).push(0 as byte); i += 1 }
+    let span = inflate_zlib(mut data, ByteSpan { start: at + header, length: n - header }, size, cap, 100000000) else |err| {
+        while data.len > before { let _ = (mut data).pop() }
+        return err
+    }
+    section.span = span
+    section.alignment = alignment
+    section.compression = 0
+}
+
+/// Materialise only a consumer's section dependencies, never at file open.
+/// Cache descriptors and the append-only arena are owned and freed together.
+/// Symbols do not request DWARF. Repeated requests reuse the same byte span.
 pub fn object_load(mut data: List[byte], mut s: DebugSections, mode: str) -> () ! ObjectError {
-    elf_unsupported_compression
+    let all = mode == "--all"
+    let session = mode == "--session"
+    let info = all || session || mode == "--debug-info"
+    if info { object_inflate(mut data, mut s.info)? }
+    if info || mode == "--debug-abbrev" { object_inflate(mut data, mut s.abbrev)? }
+    if info || mode == "--debug-line" { object_inflate(mut data, mut s.line)?; object_inflate(mut data, mut s.line_str)? }
+    if info || mode == "--debug-line" || mode == "--debug-str-offsets" { object_inflate(mut data, mut s.str)? }
+    if info || mode == "--debug-str-offsets" { object_inflate(mut data, mut s.str_offsets)? }
+    if info || mode == "--debug-addr" { object_inflate(mut data, mut s.addr)? }
+    if info || mode == "--debug-ranges" { object_inflate(mut data, mut s.ranges)? }
+    if info || mode == "--debug-rnglists" { object_inflate(mut data, mut s.rnglists)? }
+    if info || mode == "--debug-loc" { object_inflate(mut data, mut s.loc)? }
+    if info || mode == "--debug-loclists" { object_inflate(mut data, mut s.loclists)? }
+    if all || session || mode == "--eh-frame" || mode == "--debug-frame" {
+        object_inflate(mut data, mut s.frame)?
+        object_inflate(mut data, mut s.eh_frame)?
+    }
+    if all { object_inflate(mut data, mut s.types)? }
 }

@@ -130,6 +130,8 @@ fn prog_failed(why: str) -> Prog {
         span: readers.ByteSpan { start: 0, length: 0 },
         address: 0,
         present: false,
+        compression: 0,
+        alignment: 1,
     }
     Prog {
         err: why,
@@ -574,7 +576,11 @@ fn prog_load(path: str) -> Prog {
 /// over 100 MB of page-faulted memory on a large runtime's DWARF.
 fn load_dwarf(mut p: Prog, data: List[byte]) {
     p.data = copy data
-    let secs = readers.object_sections(p.data) else |err| { return }
+    var secs = readers.object_sections(p.data) else |err| { p.err = "sections: {err}"; return }
+    readers.object_load(mut p.data, mut secs, "--session") else |err| {
+        p.err = "sections: {err}"
+        return
+    }
     p.secs = copy secs
     if !secs.info.present || secs.info.span.length == 0 { return }
     let info = readers.dwarf_info_read(
