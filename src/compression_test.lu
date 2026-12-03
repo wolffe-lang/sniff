@@ -116,8 +116,8 @@ fn main() {
     var repeated: List[byte] = []
     while repeated.len < 259 { (mut repeated).push(65 as byte) }
     row("inflate-fixed-overlap-length258", okay(overlap.bytes, repeated), mut failures)
-    let dyn = dynamic()
-    row("inflate-dynamic-literal-only", okay(dyn.bytes, [65 as byte, 90 as byte]), mut failures)
+    let dynamic_block = dynamic()
+    row("inflate-dynamic-literal-only", okay(dynamic_block.bytes, [65 as byte, 90 as byte]), mut failures)
     var prefix: List[byte] = []
     while prefix.len < 32768 { (mut prefix).push((prefix.len % 251) as byte) }
     var longest = Bits { bytes: stored(prefix, false), bit: (32768 + 5) * 8 }
