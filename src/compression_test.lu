@@ -64,7 +64,8 @@ fn okay(raw: List[byte], plain: List[byte]) -> bool {
     true
 }
 
-fn bad(mut data: List[byte], size: u64, expected: str, cap: int, work: int) -> bool {
+fn bad(input: List[byte], size: u64, expected: str, cap: int, work: int) -> bool {
+    var data = copy input
     let before = copy data
     let n = data.len
     let result = readers.inflate_zlib(mut data, readers.ByteSpan { start: 0, length: n }, size, cap, work)

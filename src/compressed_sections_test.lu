@@ -52,7 +52,8 @@ fn fixture(legacy: bool, kind: u64) -> List[byte] {
     data
 }
 
-fn loaded(mut data: List[byte], alignment: u64) -> bool {
+fn loaded(input: List[byte], alignment: u64) -> bool {
+    var data = copy input
     let n = data.len
     var s = readers.object_sections(data) else { return false }
     if data.len != n || !s.info.present { return false }
@@ -67,7 +68,8 @@ fn loaded(mut data: List[byte], alignment: u64) -> bool {
     data.len == after && s.info.span.start == at
 }
 
-fn refused(mut data: List[byte], expected: str) -> bool {
+fn refused(input: List[byte], expected: str) -> bool {
+    var data = copy input
     var s = readers.object_sections(data) else { return false }
     let n = data.len
     readers.object_load(mut data, mut s, "--symbols") else { return false }
