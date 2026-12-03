@@ -1,0 +1,109 @@
+//! member: false
+
+use readers
+
+fn put(mut data: List[byte], at: int, n: u64, width: int) {
+    var i = 0
+    while i < width { data[at + i] = ((n >> (i * 8) as u64) & 255) as int as byte; i += 1 }
+}
+
+fn fixture(legacy: bool, kind: u64) -> List[byte] {
+    var data: List[byte] = []
+    while data.len < 512 { (mut data).push(0 as byte) }
+    put(mut data, 0, 1179403647, 4)
+    put(mut data, 4, 2, 1)
+    put(mut data, 5, 1, 1)
+    put(mut data, 6, 1, 1)
+    put(mut data, 16, 2, 2)
+    put(mut data, 18, 62, 2)
+    put(mut data, 20, 1, 4)
+    put(mut data, 40, 64, 8)
+    put(mut data, 52, 64, 2)
+    put(mut data, 58, 64, 2)
+    put(mut data, 60, 3, 2)
+    put(mut data, 62, 1, 2)
+    put(mut data, 128, 1, 4)
+    put(mut data, 132, 3, 4)
+    put(mut data, 152, 256, 8)
+    put(mut data, 160, 32, 8)
+    put(mut data, 176, 1, 8)
+    let names = if legacy { "\0.shstrtab\0.zdebug_info\0".bytes() } else { "\0.shstrtab\0.debug_info\0".bytes() }
+    var i = 0
+    while i < names.len { data[256 + i] = names[i]; i += 1 }
+    put(mut data, 192, 11, 4)
+    put(mut data, 196, 1, 4)
+    put(mut data, 200, if legacy { 0 } else { 2048 }, 8)
+    put(mut data, 216, 400, 8)
+    put(mut data, 224, if legacy { 26 } else { 38 }, 8)
+    put(mut data, 240, 8, 8)
+    if legacy {
+        put(mut data, 400, 0x42494c5a, 4)
+        put(mut data, 411, 3, 1)
+    } else {
+        put(mut data, 400, kind, 4)
+        put(mut data, 408, 3, 8)
+        put(mut data, 416, 16, 8)
+    }
+    // zlib CMF/FLG; final stored block "ABC"; Adler-32 0x018d00c7.
+    let stream = [120, 1, 1, 3, 0, 252, 255, 65, 66, 67, 1, 141, 0, 199]
+    let start = if legacy { 412 } else { 424 }
+    i = 0
+    while i < stream.len { data[start + i] = stream[i] as byte; i += 1 }
+    data
+}
+
+fn loaded(mut data: List[byte], alignment: u64) -> bool {
+    let n = data.len
+    var s = readers.object_sections(data) else { return false }
+    if data.len != n || !s.info.present { return false }
+    readers.object_load(mut data, mut s, "--symbols") else { return false }
+    if data.len != n { return false }
+    readers.object_load(mut data, mut s, "--debug-info") else { return false }
+    let at = s.info.span.start
+    if s.info.span.length != 3 || at < n || data[at] as int != 65 || data[at + 1] as int != 66 || data[at + 2] as int != 67 { return false }
+    if at as u64 % alignment != 0 { return false }
+    let after = data.len
+    readers.object_load(mut data, mut s, "--debug-info") else { return false }
+    data.len == after && s.info.span.start == at
+}
+
+fn refused(mut data: List[byte], expected: str) -> bool {
+    var s = readers.object_sections(data) else { return false }
+    let n = data.len
+    readers.object_load(mut data, mut s, "--symbols") else { return false }
+    if data.len != n { return false }
+    let result = readers.object_load(mut data, mut s, "--debug-info")
+    "{result}" == expected && data.len == n && s.info.span.start == 400
+}
+
+fn row(name: str, good: bool, mut failures: int) {
+    if good { print("PASS {name}") } else { print("FAIL {name}"); failures += 1 }
+}
+
+fn main() {
+    var failures = 0
+    row("elf-zlib-gabi-lazy-cache-alignment", loaded(fixture(false, 1), 16), mut failures)
+    row("elf-zlib-legacy-lazy-cache", loaded(fixture(true, 1), 1), mut failures)
+    row("elf-zstd-section-refusal", refused(fixture(false, 2), "elf_compression_zstd"), mut failures)
+    row("elf-unknown-compression-section-refusal", refused(fixture(false, 42), "elf_compression_unknown"), mut failures)
+    var data = fixture(false, 1)
+    data[426] = 7 as byte
+    row("elf-deflate-section-refusal", refused(data, "inflate_deflate"), mut failures)
+    data = fixture(false, 1)
+    data[437] = 0 as byte
+    row("elf-adler-section-refusal", refused(data, "inflate_adler"), mut failures)
+    data = fixture(false, 1)
+    put(mut data, 408, 4, 8)
+    row("elf-size-section-refusal", refused(data, "inflate_size"), mut failures)
+    data = fixture(false, 1)
+    // The following bytes still exist in the file but are outside sh_size.
+    put(mut data, 224, 25, 8)
+    row("elf-truncated-section-boundary", refused(data, "inflate_truncated"), mut failures)
+    data = fixture(false, 1)
+    put(mut data, 416, 3, 8)
+    row("elf-compression-header-alignment", refused(data, "elf_compression_header"), mut failures)
+    data = fixture(true, 1)
+    data[400] = 0 as byte
+    row("elf-legacy-header-refusal", refused(data, "elf_compression_header"), mut failures)
+    if failures != 0 { os_exit(1) }
+}

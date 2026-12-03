@@ -266,5 +266,17 @@
     "inflate-distance-before-start",
     "inflate-resource-caps",
     "inflate-truncation-rollback"
+  ],
+  "compressed_sections_test.lu": [
+    "elf-zlib-gabi-lazy-cache-alignment",
+    "elf-zlib-legacy-lazy-cache",
+    "elf-zstd-section-refusal",
+    "elf-unknown-compression-section-refusal",
+    "elf-deflate-section-refusal",
+    "elf-adler-section-refusal",
+    "elf-size-section-refusal",
+    "elf-truncated-section-boundary",
+    "elf-compression-header-alignment",
+    "elf-legacy-header-refusal"
   ]
 }

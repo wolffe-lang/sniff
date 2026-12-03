@@ -28,6 +28,16 @@ pub error ObjectError = {
     elf_unsupported_relocatable,
     elf_unsupported_type,
     elf_unsupported_compression,
+    elf_compression_header,
+    elf_compression_zstd,
+    elf_compression_unknown,
+    inflate_header,
+    inflate_dictionary,
+    inflate_truncated,
+    inflate_deflate,
+    inflate_adler,
+    inflate_size,
+    inflate_resource_limit,
     invalid_macho_magic,
     unsupported_object_class,
     unsupported_endianness,
@@ -212,4 +222,9 @@ pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
         return s
     }
     unsupported_object_format
+}
+
+/// Materialise only a consumer's required sections in the owned file arena.
+pub fn object_load(mut data: List[byte], mut s: DebugSections, mode: str) -> () ! ObjectError {
+    elf_unsupported_compression
 }
