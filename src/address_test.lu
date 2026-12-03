@@ -1,11 +1,21 @@
 //! member: false
+
 use session
 
 fn main() {
     // GDB manual, Output Formats: x prints an integer in hexadecimal.
     // https://sourceware.org/gdb/current/onlinedocs/gdb.html/Output-Formats.html
     // DWARF 5 table 7.12: encoding 1 is DW_ATE_address, 7 is unsigned.
-    let b: List[byte] = [80 as byte, 255 as byte, 1 as byte, 0 as byte, 0 as byte, 208 as byte, 255 as byte, 255 as byte]
+    let b: List[byte] = [
+        80 as byte,
+        255 as byte,
+        1 as byte,
+        0 as byte,
+        0 as byte,
+        208 as byte,
+        255 as byte,
+        255 as byte,
+    ]
     assert(session.base_value_for_test(1, 8, copy b, false) == "0xffffd0000001ff50")
     assert(session.base_value_for_test(1, 8, copy b, true) == "0xffffd0000001ff50")
     let z: List[byte] = [0 as byte, 0 as byte, 0 as byte, 0 as byte]
