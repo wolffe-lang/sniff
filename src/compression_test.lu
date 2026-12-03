@@ -104,6 +104,30 @@ fn dynamic() -> Bits {
     b
 }
 
+fn dynamic_repeats() -> Bits {
+    var b = Bits { bytes: [], bit: 0 }
+    bit_put(mut b, 5, 3)
+    bit_put(mut b, 0, 5)
+    bit_put(mut b, 3, 5)
+    bit_put(mut b, 14, 4)
+    let order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1]
+    // 0,1 have two bits; 2,16,17,18 have three bits: a complete tree.
+    for n in order { bit_put(mut b, if n == 0 || n == 1 { 2 } else { if n == 2 || n >= 16 { 3 } else { 0 } }, 3) }
+    code_put(mut b, 7, 3); bit_put(mut b, 54, 7)
+    code_put(mut b, 1, 2)
+    code_put(mut b, 7, 3); bit_put(mut b, 127, 7)
+    code_put(mut b, 7, 3); bit_put(mut b, 30, 7)
+    code_put(mut b, 6, 3); bit_put(mut b, 7, 3)
+    code_put(mut b, 4, 3)
+    // Repeat spans literal 256 and the first two distance codes.
+    code_put(mut b, 5, 3); bit_put(mut b, 0, 2)
+    code_put(mut b, 4, 3); code_put(mut b, 4, 3)
+    code_put(mut b, 0, 1)
+    code_put(mut b, 2, 2)
+    code_put(mut b, 3, 2)
+    b
+}
+
 fn row(name: str, good: bool, mut failures: int) {
     if good { print("PASS {name}") } else { print("FAIL {name}"); failures += 1 }
 }
@@ -117,7 +141,8 @@ fn main() {
     while repeated.len < 259 { (mut repeated).push(65 as byte) }
     row("inflate-fixed-overlap-length258", okay(overlap.bytes, repeated), mut failures)
     let dynamic_block = dynamic()
-    row("inflate-dynamic-literal-only", okay(dynamic_block.bytes, [65 as byte, 90 as byte]), mut failures)
+    let repeats = dynamic_repeats()
+    row("inflate-dynamic-literal-only", okay(dynamic_block.bytes, [65 as byte, 90 as byte]) && okay(repeats.bytes, [65 as byte, 255 as byte]), mut failures)
     var prefix: List[byte] = []
     while prefix.len < 32768 { (mut prefix).push((prefix.len % 251) as byte) }
     var longest = Bits { bytes: stored(prefix, false), bit: (32768 + 5) * 8 }
