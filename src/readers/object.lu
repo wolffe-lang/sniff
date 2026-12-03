@@ -98,7 +98,13 @@ pub struct DebugSections {
 }
 
 fn object_absent() -> ObjectSection {
-    ObjectSection { span: ByteSpan { start: 0, length: 0 }, address: 0, present: false, compression: 0, alignment: 1 }
+    ObjectSection {
+        span: ByteSpan { start: 0, length: 0 },
+        address: 0,
+        present: false,
+        compression: 0,
+        alignment: 1,
+    }
 }
 
 /// Byte-for-byte comparison of a bounded name span with ASCII text.
@@ -150,8 +156,10 @@ fn object_assign(
     section: ObjectSection,
     macho: bool,
 ) {
-    let legacy = !macho && name.length >= 8 && span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
-    let p = if macho { "__" } else { if legacy { ".z" } else { "." } }
+    let legacy = !macho &&
+        name.length >= 8 &&
+        span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
+    let p = if macho { "__" } else if legacy { ".z" } else { "." }
     if span_is(data, name, "{p}debug_info") { s.info = section; return }
     if span_is(data, name, "{p}debug_abbrev") { s.abbrev = section; return }
     if span_is(data, name, "{p}debug_line") { s.line = section; return }
@@ -198,12 +206,22 @@ pub fn object_sections(data: List[byte]) -> DebugSections ! ObjectError {
                 }
             }
             let name = copy elf.sections[i].name
-            let legacy = name.length >= 8 && span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
+            let legacy = name.length >= 8 &&
+                span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
             let section = ObjectSection {
                 span: span,
                 address: elf.sections[i].address,
                 present: true,
-                compression: if elf.sections[i].flags & 2048 != 0 && (elf.sections[i].flags & 2 != 0 || kind == 8 || legacy) { 3 } else { if legacy { 2 } else { if elf.sections[i].flags & 2048 != 0 { 1 } else { 0 } } },
+                compression: if elf.sections[i].flags & 2048 != 0 &&
+                    (elf.sections[i].flags & 2 != 0 || kind == 8 || legacy) {
+                    3
+                } else if legacy {
+                    2
+                } else if elf.sections[i].flags & 2048 != 0 {
+                    1
+                } else {
+                    0
+                },
                 alignment: elf.sections[i].alignment,
             }
             object_assign(mut s, data, elf.sections[i].name, section, false)
@@ -261,7 +279,9 @@ fn object_inflate(mut data: List[byte], mut section: ObjectSection) -> () ! Obje
     if section.compression == 2 {
         header = 12
         if n < header { return inflate_truncated }
-        if object_compression_uint(data, at, 4, false) != 0x42494c5a { return elf_compression_header }
+        if object_compression_uint(data, at, 4, false) != 0x42494c5a {
+            return elf_compression_header
+        }
         size = object_compression_uint(data, at + 4, 8, true)
     } else {
         if section.compression != 1 { return elf_compression_header }
@@ -273,18 +293,26 @@ fn object_inflate(mut data: List[byte], mut section: ObjectSection) -> () ! Obje
         size = object_compression_uint(data, at + 8, 8, false)
         alignment = object_compression_uint(data, at + 16, 8, false)
         if alignment == 0 { alignment = 1 }
-        if alignment & (alignment - 1) != 0 { return elf_compression_header }
+        if alignment & alignment - 1 != 0 { return elf_compression_header }
     }
     // The owned byte arena keeps every old span valid. Logical section offsets
     // are relative to the new span; ch_addralign applies to that arena offset.
     let cap = 67108864
     let before = data.len
-    if before > cap || size > (cap - before) as u64 || alignment > cap as u64 { return inflate_resource_limit }
+    if before > cap || size > (cap - before) as u64 || alignment > cap as u64 {
+        return inflate_resource_limit
+    }
     let pad = (alignment - before as u64 % alignment) % alignment
     if pad > (cap - before) as u64 - size { return inflate_resource_limit }
     var i: u64 = 0
     while i < pad { (mut data).push(0 as byte); i += 1 }
-    let span = inflate_zlib(mut data, ByteSpan { start: at + header, length: n - header }, size, cap, 100000000) else |err| {
+    let span = inflate_zlib(
+        mut data,
+        ByteSpan { start: at + header, length: n - header },
+        size,
+        cap,
+        100000000,
+    ) else |err| {
         while data.len > before { let _ = (mut data).pop() }
         return err
     }
@@ -300,11 +328,19 @@ pub fn object_load(mut data: List[byte], mut s: DebugSections, mode: str) -> () 
     let all = mode == "--all"
     let session = mode == "--session"
     let info = all || session || mode == "--debug-info"
-    let expressions = mode == "--debug-loc" || mode == "--debug-loclists" || mode == "--eh-frame" || mode == "--debug-frame"
+    let expressions = mode == "--debug-loc" ||
+        mode == "--debug-loclists" ||
+        mode == "--eh-frame" ||
+        mode == "--debug-frame"
     if info || expressions { object_inflate(mut data, mut s.info)? }
     if info || mode == "--debug-abbrev" { object_inflate(mut data, mut s.abbrev)? }
-    if info || mode == "--debug-line" { object_inflate(mut data, mut s.line)?; object_inflate(mut data, mut s.line_str)? }
-    if info || mode == "--debug-line" || mode == "--debug-str-offsets" { object_inflate(mut data, mut s.str)? }
+    if info || mode == "--debug-line" {
+        object_inflate(mut data, mut s.line)?
+        object_inflate(mut data, mut s.line_str)?
+    }
+    if info || mode == "--debug-line" || mode == "--debug-str-offsets" {
+        object_inflate(mut data, mut s.str)?
+    }
     if info || mode == "--debug-str-offsets" { object_inflate(mut data, mut s.str_offsets)? }
     if info || mode == "--debug-addr" { object_inflate(mut data, mut s.addr)? }
     if info || mode == "--debug-ranges" { object_inflate(mut data, mut s.ranges)? }

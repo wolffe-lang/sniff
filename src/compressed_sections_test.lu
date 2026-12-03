@@ -4,7 +4,7 @@ use readers
 
 fn put(mut data: List[byte], at: int, n: u64, width: int) {
     var i = 0
-    while i < width { data[at + i] = ((n >> (i * 8) as u64) & 255) as int as byte; i += 1 }
+    while i < width { data[at + i] = (n >> (i * 8) as u64 & 255) as int as byte; i += 1 }
 }
 
 fn fixture(legacy: bool, kind: u64) -> List[byte] {
@@ -27,7 +27,11 @@ fn fixture(legacy: bool, kind: u64) -> List[byte] {
     put(mut data, 152, 256, 8)
     put(mut data, 160, 32, 8)
     put(mut data, 176, 1, 8)
-    let names = if legacy { "\0.shstrtab\0.zdebug_info\0".bytes() } else { "\0.shstrtab\0.debug_info\0".bytes() }
+    let names = if legacy {
+        "\0.shstrtab\0.zdebug_info\0".bytes()
+    } else {
+        "\0.shstrtab\0.debug_info\0".bytes()
+    }
     var i = 0
     while i < names.len { data[256 + i] = names[i]; i += 1 }
     put(mut data, 192, 11, 4)
@@ -61,7 +65,13 @@ fn loaded(input: List[byte], alignment: u64) -> bool {
     if data.len != n { return false }
     readers.object_load(mut data, mut s, "--debug-info") else { return false }
     let at = s.info.span.start
-    if s.info.span.length != 3 || at < n || data[at] as int != 65 || data[at + 1] as int != 66 || data[at + 2] as int != 67 { return false }
+    if s.info.span.length != 3 ||
+        at < n ||
+        data[at] as int != 65 ||
+        data[at + 1] as int != 66 ||
+        data[at + 2] as int != 67 {
+        return false
+    }
     if at as u64 % alignment != 0 || s.info.alignment != alignment { return false }
     let after = data.len
     readers.object_load(mut data, mut s, "--debug-info") else { return false }
@@ -86,8 +96,16 @@ fn main() {
     var failures = 0
     row("elf-zlib-gabi-lazy-cache-alignment", loaded(fixture(false, 1), 16), mut failures)
     row("elf-zlib-legacy-lazy-cache", loaded(fixture(true, 1), 1), mut failures)
-    row("elf-zstd-section-refusal", refused(fixture(false, 2), "elf_compression_zstd"), mut failures)
-    row("elf-unknown-compression-section-refusal", refused(fixture(false, 42), "elf_compression_unknown"), mut failures)
+    row(
+        "elf-zstd-section-refusal",
+        refused(fixture(false, 2), "elf_compression_zstd"),
+        mut failures,
+    )
+    row(
+        "elf-unknown-compression-section-refusal",
+        refused(fixture(false, 42), "elf_compression_unknown"),
+        mut failures,
+    )
     var data = fixture(false, 1)
     data[426] = 7 as byte
     row("elf-deflate-section-refusal", refused(data, "inflate_deflate"), mut failures)

@@ -15,8 +15,16 @@ fn main() {
     let args = env_args()
     if args.len != 1 { os_exit(2); return }
     var data = fs_read_bytes(args[0]) else { os_exit(2); return }
-    var s = readers.object_sections(data) else |err| { eprint("{err}"); os_exit(1); return }
-    readers.object_load(mut data, mut s, "--all") else |err| { eprint("{err}"); os_exit(1); return }
+    var s = readers.object_sections(data) else |err| {
+        eprint("{err}")
+        os_exit(1)
+        return
+    }
+    readers.object_load(mut data, mut s, "--all") else |err| {
+        eprint("{err}")
+        os_exit(1)
+        return
+    }
     emit(data, s.info)
     emit(data, s.abbrev)
     emit(data, s.line)

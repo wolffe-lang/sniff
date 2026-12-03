@@ -247,9 +247,13 @@ pub fn elf_read(
         elf_charge(mut c)?
         let section = copy sections[i]
         let name = copy section.name
-        let legacy = name.length >= 8 && span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
-        let debug = name.length >= 7 && span_is(data, ByteSpan { start: name.start, length: 7 }, ".debug_")
-        let lazy_payload = section.kind == 1 && section.flags & 2 == 0 && (legacy || debug && section.flags & 2048 != 0)
+        let legacy = name.length >= 8 &&
+            span_is(data, ByteSpan { start: name.start, length: 8 }, ".zdebug_")
+        let debug = name.length >= 7 &&
+            span_is(data, ByteSpan { start: name.start, length: 7 }, ".debug_")
+        let lazy_payload = section.kind == 1 &&
+            section.flags & 2 == 0 &&
+            (legacy || debug && section.flags & 2048 != 0)
         if section.kind != 0 && section.kind != 8 && !lazy_payload {
             let _ = elf_range(data, section.offset, section.size)?
         }

@@ -13,7 +13,7 @@ fn bit_put(mut b: Bits, n: int, width: int) {
     while i < width {
         if b.bit % 8 == 0 { (mut b.bytes).push(0 as byte) }
         let at = b.bytes.len - 1
-        b.bytes[at] = (b.bytes[at] as int | ((n >> i) & 1) << (b.bit % 8)) as byte
+        b.bytes[at] = (b.bytes[at] as int | (n >> i & 1) << b.bit % 8) as byte
         b.bit += 1
         i += 1
     }
@@ -21,7 +21,7 @@ fn bit_put(mut b: Bits, n: int, width: int) {
 
 fn code_put(mut b: Bits, code: int, width: int) {
     var i = width - 1
-    while i >= 0 { bit_put(mut b, (code >> i) & 1, 1); i -= 1 }
+    while i >= 0 { bit_put(mut b, code >> i & 1, 1); i -= 1 }
 }
 
 fn fixed(mut b: Bits, symbol: int) {
@@ -37,17 +37,21 @@ fn wrap(raw: List[byte], plain: List[byte]) -> List[byte] {
     var a = 1
     var s = 0
     for b in plain { a = (a + b as int) % 65521; s = (s + a) % 65521 }
-    let adler = (s << 16) | a
+    let adler = s << 16 | a
     var i = 24
-    while i >= 0 { (mut out).push(((adler >> i) & 255) as byte); i -= 8 }
+    while i >= 0 { (mut out).push((adler >> i & 255) as byte); i -= 8 }
     out
 }
 
 fn stored(plain: List[byte], final: bool) -> List[byte] {
     let n = plain.len
-    var out = [(if final { 1 } else { 0 }) as byte,
-        (n & 255) as byte, (n >> 8) as byte,
-        ((65535 - n) & 255) as byte, ((65535 - n) >> 8) as byte]
+    var out = [
+        (if final { 1 } else { 0 }) as byte,
+        (n & 255) as byte,
+        (n >> 8) as byte,
+        (65535 - n & 255) as byte,
+        (65535 - n >> 8) as byte,
+    ]
     for b in plain { (mut out).push(b) }
     out
 }
@@ -57,8 +61,16 @@ fn okay(raw: List[byte], plain: List[byte]) -> bool {
     let n = data.len
     // Nonzero input start; bytes outside the span must not enter the decoder.
     (mut data).push(99 as byte)
-    let span = readers.inflate_zlib(mut data, readers.ByteSpan { start: 0, length: n }, plain.len as u64, 1000000, 1000000) else { return false }
-    if span.start != n + 1 || span.length != plain.len || data.len != n + 1 + plain.len { return false }
+    let span = readers.inflate_zlib(
+        mut data,
+        readers.ByteSpan { start: 0, length: n },
+        plain.len as u64,
+        1000000,
+        1000000,
+    ) else { return false }
+    if span.start != n + 1 || span.length != plain.len || data.len != n + 1 + plain.len {
+        return false
+    }
     var i = 0
     while i < plain.len { if data[span.start + i] != plain[i] { return false }; i += 1 }
     true
@@ -68,7 +80,13 @@ fn bad(input: List[byte], size: u64, expected: str, cap: int, work: int) -> bool
     var data = copy input
     let before = copy data
     let n = data.len
-    let result = readers.inflate_zlib(mut data, readers.ByteSpan { start: 0, length: n }, size, cap, work)
+    let result = readers.inflate_zlib(
+        mut data,
+        readers.ByteSpan { start: 0, length: n },
+        size,
+        cap,
+        work,
+    )
     if "{result}" != expected || data.len != before.len { return false }
     var i = 0
     while i < n { if data[i] != before[i] { return false }; i += 1 }
@@ -92,7 +110,7 @@ fn dynamic() -> Bits {
     bit_put(mut b, 0, 5)
     bit_put(mut b, 14, 4)
     let order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1]
-    for n in order { bit_put(mut b, if n == 0 { 1 } else { if n == 1 || n == 9 { 2 } else { 0 } }, 3) }
+    for n in order { bit_put(mut b, if n == 0 { 1 } else if n == 1 || n == 9 { 2 } else { 0 }, 3) }
     var i = 0
     while i < 256 { code_put(mut b, 3, 2); i += 1 }
     code_put(mut b, 2, 2)
@@ -112,16 +130,24 @@ fn dynamic_repeats() -> Bits {
     bit_put(mut b, 14, 4)
     let order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1]
     // 0,1 have two bits; 2,16,17,18 have three bits: a complete tree.
-    for n in order { bit_put(mut b, if n == 0 || n == 1 { 2 } else { if n == 2 || n >= 16 { 3 } else { 0 } }, 3) }
-    code_put(mut b, 7, 3); bit_put(mut b, 54, 7)
+    for n in order {
+        bit_put(mut b, if n == 0 || n == 1 { 2 } else if n == 2 || n >= 16 { 3 } else { 0 }, 3)
+    }
+    code_put(mut b, 7, 3)
+    bit_put(mut b, 54, 7)
     code_put(mut b, 1, 2)
-    code_put(mut b, 7, 3); bit_put(mut b, 127, 7)
-    code_put(mut b, 7, 3); bit_put(mut b, 30, 7)
-    code_put(mut b, 6, 3); bit_put(mut b, 7, 3)
+    code_put(mut b, 7, 3)
+    bit_put(mut b, 127, 7)
+    code_put(mut b, 7, 3)
+    bit_put(mut b, 30, 7)
+    code_put(mut b, 6, 3)
+    bit_put(mut b, 7, 3)
     code_put(mut b, 4, 3)
     // Repeat spans literal 256 and the first two distance codes.
-    code_put(mut b, 5, 3); bit_put(mut b, 0, 2)
-    code_put(mut b, 4, 3); code_put(mut b, 4, 3)
+    code_put(mut b, 5, 3)
+    bit_put(mut b, 0, 2)
+    code_put(mut b, 4, 3)
+    code_put(mut b, 4, 3)
     code_put(mut b, 0, 1)
     code_put(mut b, 2, 2)
     code_put(mut b, 3, 2)
@@ -142,7 +168,12 @@ fn main() {
     row("inflate-fixed-overlap-length258", okay(overlap.bytes, repeated), mut failures)
     let dynamic_block = dynamic()
     let repeats = dynamic_repeats()
-    row("inflate-dynamic-literal-only", okay(dynamic_block.bytes, [65 as byte, 90 as byte]) && okay(repeats.bytes, [65 as byte, 255 as byte]), mut failures)
+    row(
+        "inflate-dynamic-literal-only",
+        okay(dynamic_block.bytes, [65 as byte, 90 as byte]) &&
+            okay(repeats.bytes, [65 as byte, 255 as byte]),
+        mut failures,
+    )
     var prefix: List[byte] = []
     while prefix.len < 32768 { (mut prefix).push((prefix.len % 251) as byte) }
     var longest = Bits { bytes: stored(prefix, false), bit: (32768 + 5) * 8 }
@@ -169,28 +200,55 @@ fn main() {
     broken = copy valid
     broken[broken.len - 1] = 0 as byte
     row("inflate-adler", bad(broken, 3, "inflate_adler", 1000000, 1000000), mut failures)
-    row("inflate-size", bad(valid, 2, "inflate_size", 1000000, 1000000) && bad(valid, 4, "inflate_size", 1000000, 1000000), mut failures)
+    row(
+        "inflate-size",
+        bad(valid, 2, "inflate_size", 1000000, 1000000) &&
+            bad(valid, 4, "inflate_size", 1000000, 1000000),
+        mut failures,
+    )
     broken = copy valid
     broken[2] = 7 as byte
     row("inflate-reserved-block", bad(broken, 3, "inflate_deflate", 1000000, 1000000), mut failures)
     broken = copy valid
     broken[5] = 0 as byte
-    row("inflate-stored-complement", bad(broken, 3, "inflate_deflate", 1000000, 1000000), mut failures)
+    row(
+        "inflate-stored-complement",
+        bad(broken, 3, "inflate_deflate", 1000000, 1000000),
+        mut failures,
+    )
     var reserved = Bits { bytes: [], bit: 0 }
     bit_put(mut reserved, 3, 3)
     fixed(mut reserved, 286)
-    row("inflate-reserved-length", bad(wrap(reserved.bytes, []), 0, "inflate_deflate", 1000000, 1000000), mut failures)
+    row(
+        "inflate-reserved-length",
+        bad(wrap(reserved.bytes, []), 0, "inflate_deflate", 1000000, 1000000),
+        mut failures,
+    )
     reserved = Bits { bytes: [], bit: 0 }
     bit_put(mut reserved, 3, 3)
     fixed(mut reserved, 257)
     code_put(mut reserved, 30, 5)
-    row("inflate-reserved-distance", bad(wrap(reserved.bytes, []), 3, "inflate_deflate", 1000000, 1000000), mut failures)
+    row(
+        "inflate-reserved-distance",
+        bad(wrap(reserved.bytes, []), 3, "inflate_deflate", 1000000, 1000000),
+        mut failures,
+    )
     reserved = Bits { bytes: [], bit: 0 }
     bit_put(mut reserved, 3, 3)
     fixed(mut reserved, 257)
     code_put(mut reserved, 0, 5)
-    row("inflate-distance-before-start", bad(wrap(reserved.bytes, []), 3, "inflate_deflate", 1000000, 1000000), mut failures)
-    row("inflate-resource-caps", bad(valid, 67108865, "inflate_resource_limit", 67108864, 1000000) && bad(valid, 3, "inflate_resource_limit", valid.len + 2, 1000000) && bad(valid, 3, "inflate_resource_limit", 1000000, 0), mut failures)
+    row(
+        "inflate-distance-before-start",
+        bad(wrap(reserved.bytes, []), 3, "inflate_deflate", 1000000, 1000000),
+        mut failures,
+    )
+    row(
+        "inflate-resource-caps",
+        bad(valid, 67108865, "inflate_resource_limit", 67108864, 1000000) &&
+            bad(valid, 3, "inflate_resource_limit", valid.len + 2, 1000000) &&
+            bad(valid, 3, "inflate_resource_limit", 1000000, 0),
+        mut failures,
+    )
     var trunc_ok = true
     i = 0
     while i < valid.len {
