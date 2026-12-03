@@ -1,0 +1,34 @@
+//! member: false
+
+// Test-only binary probe: length-framed raw section bytes, not dump formatting.
+use readers
+
+fn emit(data: List[byte], section: readers.ObjectSection) {
+    let at = section.span.start
+    let n = section.span.length
+    // Writes are explicit and ordered; stdout has no buffered print writer here.
+    fs_write_chunk(1, "{n}\n".bytes()) else { os_exit(2) }
+    fs_write_chunk(1, data[at..at + n]) else { os_exit(2) }
+}
+
+fn main() {
+    let args = env_args()
+    if args.len != 1 { os_exit(2); return }
+    var data = fs_read_bytes(args[0]) else { os_exit(2); return }
+    var s = readers.object_sections(data) else |err| { eprint("{err}"); os_exit(1); return }
+    readers.object_load(mut data, mut s, "--all") else |err| { eprint("{err}"); os_exit(1); return }
+    emit(data, s.info)
+    emit(data, s.abbrev)
+    emit(data, s.line)
+    emit(data, s.str)
+    emit(data, s.line_str)
+    emit(data, s.str_offsets)
+    emit(data, s.addr)
+    emit(data, s.ranges)
+    emit(data, s.rnglists)
+    emit(data, s.loc)
+    emit(data, s.loclists)
+    emit(data, s.frame)
+    emit(data, s.eh_frame)
+    emit(data, s.types)
+}
