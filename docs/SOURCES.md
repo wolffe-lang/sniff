@@ -5,6 +5,20 @@ producer documentation and binary oracle observations inform this work.
 No debugger, DWARF library, binutils or OS-kernel implementation was read.
 The README contains the standing clean-room allow/never-read lists.
 
+## Compressed ELF sections
+
+The private inflate reader uses [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)
+§§2.2–2.3 for the zlib header, window, dictionary refusal and Adler-32, and
+[RFC 1951](https://www.rfc-editor.org/rfc/rfc1951) §§3.1.1–3.2.7 for bit order,
+canonical Huffman codes, stored/fixed/dynamic blocks and length/distance tables.
+The [ELF gABI §3.7](https://gabi.xinuos.com/elf/03-sheader.html#compressed-sections)
+defines `Elf64_Chdr`, uncompressed size/alignment and compression types 1 and 2.
+The legacy envelope is `ZLIB` followed by an eight-byte big-endian size.
+The [objcopy manual](https://sourceware.org/binutils/docs/binutils/objcopy.html)
+documents the gABI and legacy fixture-making options and `.zdebug` renaming.
+Only these specifications and black-box fixtures inform the codec; no zlib,
+miniz, libdeflate, zstd, debugger or DWARF-library implementation was read.
+
 ## Consulted for S0 (2026-11-05)
 
 The complete DWARF chapters below were reviewed through a standards-only
