@@ -92,7 +92,10 @@ file, `--notes`. ELF output follows the Linux oracle (`llvm-dwarfdump-18`, and
 `readelf --symbols --wide` and `readelf --notes --wide`). Mach-O output follows the SDK `llvm-dwarfdump` and `llvm-nm`.
 The two oracles differ in a few spellings, and each container format keeps its
 platform's. Malformed or unsupported input is refused by name on standard
-error with status 1. Compact unwind, split DWARF and compressed sections are
+error with status 1. ELF zlib-compressed debug sections are read in both gABI
+`SHF_COMPRESSED` and legacy `.zdebug*` forms, with bounded, cached inflation.
+Zstd and unknown compression types are refused only when their section is
+requested. Compact unwind, split DWARF and Mach-O compressed sections remain
 among the refusals.
 
 ## Build and measure
@@ -181,10 +184,10 @@ May be read: DWARF 5 and 4; the ELF gABI; the System V x86-64 psABI and
 AArch64 ELF and DWARF ABIs; Intel SDM and Arm ARM architecture documentation;
 Linux manual pages; the GDB manual including its remote protocol appendix;
 the DAP specification; QEMU gdbstub documentation; Apple's published Mach-O
-and dSYM documentation and macOS SDK API declarations.
+and dSYM documentation and macOS SDK API declarations; RFC 1950 and RFC 1951.
 
 Never read: source of GDB, gdbserver, LLDB, LLVM DWARF libraries, libdwarf,
-elfutils/libdw, gimli, delve, rr, radare2, binutils, XNU or another OS kernel,
+elfutils/libdw, gimli, zlib, miniz, libdeflate, zstd, delve, rr, radare2, binutils, XNU or another OS kernel,
 QEMU (beyond the build-script lines its build needs, and never its `gdbstub/`
 or `target/` directories), or any other implementation of the remote protocol.
 Oracle tools are run only as binaries, not inspected as implementations.
