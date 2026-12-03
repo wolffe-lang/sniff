@@ -61,6 +61,27 @@ def session_path(text, path):
     return text.replace(str(path), '<PROGRAM>')
 
 
+def program_key(path):
+    """Identity scaffold; compression-invariant identity is tested separately."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def dump_reference_verdict(got_rc, got, got_path, ref_rc, reference, ref_path,
+                           identity, reference_identity):
+    """Strict baseline before the legacy-oracle reference rule."""
+    if got_rc != ref_rc:
+        return 'exit'
+    return '' if got == reference else 'stdout'
+
+
+def readelf_titles(text):
+    return text
+
+
+def readelf_twin_verdict(got, reference, normalise=None):
+    return '' if got == reference else 'stdout'
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--sniff', required=True, type=Path)
