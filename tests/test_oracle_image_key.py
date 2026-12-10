@@ -27,6 +27,26 @@ TRUNK = 'refs/heads/trunk'
 failures = []
 
 
+# tools/in-container fetches the image's locked inputs before a build. These rows run it in a scratch tree whose lock
+# names one stand-in file already fetched, so that fetch is a cache hit and reaches no network.
+STAND_IN = 'x_1.0-1_amd64.deb'
+
+
+def stand_in_tree(tree):
+    """A copy of in-container, the key tool and ci/ (not its fetched inputs), with a one-file inputs lock."""
+    import hashlib, shutil
+    for rel in ('tools/in-container', 'tools/oracle-image-key'):
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / rel, tree / rel)
+    shutil.copytree(root / 'ci', tree / 'ci', ignore=shutil.ignore_patterns('inputs'))
+    body = b'a stand-in package\n'
+    (tree / 'ci/inputs/debs').mkdir(parents=True)
+    (tree / 'ci/inputs/debs' / STAND_IN).write_bytes(body)
+    (tree / 'ci/oracle-inputs.lock').write_text('oracle http://127.0.0.1:9/pool/main/x/x/%s %s %d SHA512:%s\n' % (
+        STAND_IN, STAND_IN, len(body), hashlib.sha512(body).hexdigest()))
+    return tree
+
+
 def check(what, ok, detail=''):
     if ok:
         print('PASS oracle-image-key %s' % what)
@@ -60,10 +80,12 @@ with tempfile.TemporaryDirectory(dir=tmp) as work:
     engine.chmod(0o755)
     env = dict(os.environ, SNIFF_ENGINE=str(engine), SNIFF_IMAGE_PREFIX='test-oracle', CAPTURE=str(capture))
     env.pop('SNIFF_IMAGE_RESTORED', None)
-    subprocess.run(['bash', str(root / 'tools/in-container')], cwd=root, env=env, text=True, capture_output=True)
+    tree = stand_in_tree(work / 'scratch')
+    subprocess.run(['bash', str(tree / 'tools/in-container')], cwd=tree, env=env, text=True, capture_output=True)
     tagged = re.search(r' -t test-oracle:([0-9a-f]+)', capture.read_text() if capture.exists() else '')
-    check('tools/in-container tags the image with it', tagged is not None and tagged.group(1) == key,
-          '(tagged %s, key %s)' % (tagged and tagged.group(1), key))
+    tree_key = key_of(tree)[1]
+    check('tools/in-container tags the image with it', tagged is not None and tagged.group(1) == tree_key,
+          '(tagged %s, key %s)' % (tagged and tagged.group(1), tree_key))
     # every pin file is in the key, and nothing else in the tree is
     copy = work / 'tree'
     for name in PINS:

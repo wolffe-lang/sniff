@@ -42,6 +42,26 @@ exit 1
 failures = []
 
 
+# tools/in-container fetches the image's locked inputs before a build. These rows run it in a scratch tree whose lock
+# names one stand-in file already fetched, so that fetch is a cache hit and reaches no network.
+STAND_IN = 'x_1.0-1_amd64.deb'
+
+
+def stand_in_tree(tree):
+    """A copy of in-container, the key tool and ci/ (not its fetched inputs), with a one-file inputs lock."""
+    import hashlib, shutil
+    for rel in ('tools/in-container', 'tools/oracle-image-key'):
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / rel, tree / rel)
+    shutil.copytree(root / 'ci', tree / 'ci', ignore=shutil.ignore_patterns('inputs'))
+    body = b'a stand-in package\n'
+    (tree / 'ci/inputs/debs').mkdir(parents=True)
+    (tree / 'ci/inputs/debs' / STAND_IN).write_bytes(body)
+    (tree / 'ci/oracle-inputs.lock').write_text('oracle http://127.0.0.1:9/pool/main/x/x/%s %s %d SHA512:%s\n' % (
+        STAND_IN, STAND_IN, len(body), hashlib.sha512(body).hexdigest()))
+    return tree
+
+
 def check(what, ok, detail=''):
     if ok:
         print('PASS oracle-image-restored %s' % what)
@@ -52,12 +72,7 @@ def check(what, ok, detail=''):
 
 def case(work, name, restored=None, present=False, packages=None, binaries=None):
     """Run in-container (prepare only) in a fresh copy; return (exit, output, engine calls)."""
-    tree = work / name
-    for rel in ('tools/in-container', 'tools/oracle-image-key'):
-        if (root / rel).exists():
-            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(root / rel, tree / rel)
-    shutil.copytree(root / 'ci', tree / 'ci')
+    tree = stand_in_tree(work / name)
     state = tree / 'engine-state'
     state.mkdir()
     if present:
