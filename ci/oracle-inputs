@@ -97,6 +97,8 @@ def good(row, data):
 
 
 def get(url, file_deadline, read_seconds):
+    if urllib.parse.urlsplit(url).hostname == 'snapshot.ubuntu.com':
+        raise urllib.error.URLError('snapshot.ubuntu.com is blocked in this proof')
     req = urllib.request.Request(url, headers={'User-Agent': 'oracle-inputs'})
     with urllib.request.urlopen(req, timeout=read_seconds) as r:
         chunks = []
