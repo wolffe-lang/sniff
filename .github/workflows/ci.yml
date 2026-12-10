@@ -67,9 +67,10 @@ jobs:
     needs: plan
     if: ${{ contains(fromJSON(needs.plan.outputs.jobs), 'linux') }}
     runs-on: ubuntu-24.04
-    # The longest healthy run (23.1 minutes, 2026-11-24) with a slow snapshot mirror's apt step (22.4 minutes,
-    # 2026-11-25) in place of its own (0.9), plus a third, rounded up to the next 5 minutes: 44.6 -> 59.5 -> 60.
-    timeout-minutes: 60
+    # The longest healthy run (23.1 minutes, 2026-11-24) with the inputs' whole fetch bound (30 minutes,
+    # ci/oracle-inputs) in place of its apt step (0.9), plus a third, rounded up to the next 5 minutes:
+    # 52.2 -> 69.6 -> 70.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       # The oracle image from a cache keyed on its pins (tools/oracle-image-key). A hit is loaded and used as it is,
@@ -86,6 +87,15 @@ jobs:
         with:
           path: target/oracle-image.tar
           key: ${{ steps.cache.outputs.key }}
+      # Only a build needs the inputs: every .deb the image installs and QEMU's tarball, by the lock's digest, from
+      # this cache or else the archive's pool, Launchpad's librarian or the URI the lock names (tools/in-container).
+      - name: the oracle image's inputs, restored for a build
+        id: inputs-cache
+        if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ci/inputs
+          key: sniff-oracle-inputs-${{ hashFiles('ci/oracle-inputs.lock') }}
       - name: load the restored image
         if: ${{ steps.restore.outputs.cache-hit == 'true' }}
         run: |
@@ -98,6 +108,15 @@ jobs:
           SNIFF_ENGINE: docker
           SNIFF_CPUS: '0'
           SNIFF_PREPARE_ONLY: '1'
+      # A completed set (sources.txt is written only then) is kept even when the build that follows fails, so the next
+      # try fetches nothing. As with the image, only a run the script lets save (trunk's, or a branch dispatch's own
+      # entry) saves it.
+      - name: the oracle image's inputs, kept for later builds
+        if: ${{ !cancelled() && steps.cache.outputs.save == 'yes' && steps.restore.outputs.cache-hit != 'true' && steps.inputs-cache.outputs.cache-hit != 'true' && hashFiles('ci/inputs/sources.txt') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ci/inputs
+          key: sniff-oracle-inputs-${{ hashFiles('ci/oracle-inputs.lock') }}
       - name: the image built on a miss, for the cache
         if: ${{ steps.restore.outputs.cache-hit != 'true' && steps.cache.outputs.save == 'yes' }}
         run: docker save -o target/oracle-image.tar "${{ steps.cache.outputs.image }}"
