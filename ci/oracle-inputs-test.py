@@ -30,7 +30,8 @@ the machine):
               source, while its own bound has room, and a later round's
               answer is taken; a source that said it does not hold the file
               is not asked again; no round outlasts the file's bound or the
-              set's budget; a file every source says it does not hold ends
+              set's budget, and a later round's try is cut to the time the
+              file has left; a file every source says it does not hold ends
               after one round
   lock        the lock's lines are `SET URI FILE SIZE SHA512:HEX`: one line a
               package, the recipe's snapshot, the file named from its URI,
@@ -68,7 +69,7 @@ class Source:
     """A stand-in for one source: serves `files` (pool name -> bytes) at /<prefix>/...,
     or refuses (status), or stalls."""
 
-    def __init__(self, case, files=None, status=200, stall=False, wrong=False, fail_first=0):
+    def __init__(self, case, files=None, status=200, stall=False, wrong=False, fail_first=0, stall_after=None):
         self.hits = 0
         files = files or {}
         me = self
@@ -80,7 +81,7 @@ class Source:
                     self.send_response(503)
                     self.end_headers()
                     return
-                if stall:
+                if stall or (stall_after is not None and me.hits > stall_after):
                     time.sleep(30)
                     return
                 name = self.path.rsplit('/', 1)[-1]
@@ -128,9 +129,9 @@ class Rig:
         for name, body in self.files.items():
             (self.out / 'debs' / name).write_bytes(body)
 
-    def run(self, lock, librarian, archive, budget='60', file_seconds='3', pause='0', timeout=120):
+    def run(self, lock, librarian, archive, budget='60', file_seconds='3', pause='0', timeout=120, read='2'):
         env = dict(os.environ, ORACLE_INPUTS_PAUSE=pause, ORACLE_INPUTS_FILE_SECONDS=file_seconds,
-                   ORACLE_INPUTS_READ_SECONDS='2')
+                   ORACLE_INPUTS_READ_SECONDS=read)
         started = time.monotonic()
         p = subprocess.run([sys.executable, '-I', str(FETCH), 'fetch', '--lock', str(lock), '--set', 'oracle',
                             '--out', str(self.out), '--librarian', librarian, '--archive', archive,
@@ -260,6 +261,17 @@ class Fetch(unittest.TestCase):
         self.assertRegex(p.all, r'FETCH-FAILURE oracle-inputs: pkg0_1\.0-1_amd64\.deb: cache, archive, librarian, snapshot',
                          'file-bound-named')
         self.assertLess(p.seconds, 3 + 4 + 3, 'file-bound-holds')
+
+    def test_a_later_round_try_ends_at_the_file_bound(self):
+        # R6: the librarian fails the first round and never answers the second; its read wait (20 s) is far longer
+        # than the file has left, and the try is cut to what is left.
+        rig = Rig(self, n=1)
+        lib, snap, pool = Source(self, fail_first=1, stall_after=1), Source(self, status=503), Source(self, {})
+        p = rig.run(rig.lock(snap.base), lib.base, pool.base + 'ubuntu/', file_seconds='4', pause='0.01', read='10')
+        self.assertEqual(p.returncode, 75, 'later-try\n' + p.all)
+        self.assertIn('round 2', p.all, 'later-try-asked-again')
+        self.assertEqual(lib.hits, 2, 'later-try-librarian-twice')
+        self.assertLess(p.seconds, 4 + 2, 'later-try-ends-at-the-file-bound')
 
     def test_rounds_end_within_the_set_budget(self):
         # R4: the set's budget is shorter than the file's bound; no round starts past it.
