@@ -42,11 +42,18 @@ capabilities from measured ones.
 `wolf-toolchain.toml` pins archive bytes, including wolf's bundled standard
 library and runtime. `sniff-oracle.toml`, `ci/packages.txt` and
 `ci/oracle-binaries.lock` bind the Linux image recipe, its complete package
-closure and the seven oracle, producer and target binaries. The Linux image uses a dated
-archive snapshot and a digest-checked certificate bootstrap; an index failure
-stops the build. The bootstrap is the snapshot's own `ca-certificates`
-package, kept in `ci/bootstrap/` by SHA-256, so the image build fetches
-nothing before apt. Hosted CI's Linux job builds the image only when its
+closure and the seven oracle, producer and target binaries. The Linux image is
+built with no network. Every package it installs is a file of
+`ci/oracle-inputs.lock`, named by its size and SHA512 from Ubuntu's signed
+package indexes: the live archive's for versions still current, the
+snapshot's at `ci/apt-snapshot` for the rest. QEMU's release tarball is a line
+of that lock too, by the source and SHA-256 `sniff-oracle.toml` pins. Before a
+build, `tools/in-container` has `ci/oracle-inputs` fetch each file from the
+first source that gives exactly those bytes: the Actions cache, the archive's
+pool, Launchpad's librarian, then the lock's URI (the snapshot archive, or
+download.qemu.org for QEMU, its only source beyond the cache). A file no
+source gives ends with `FETCH-FAILURE` and exit 75, not a gate verdict, and no
+build starts. Hosted CI's Linux job builds the image only when its
 pins change: it restores the image from a cache entry keyed on the five pin
 files (`tools/oracle-image-key`, the key `tools/in-container` tags the image
 with), loads it, and sets `SNIFF_IMAGE_RESTORED=1` so that `tools/in-container`
@@ -57,7 +64,7 @@ trunk's entry and saves none. The macOS symbol oracle is
 also pinned in `sniff-oracle.toml`. The symbol guard checks `--version` and
 SHA-256 before fixture work on either platform; a mismatched PATH binary is
 refused by name. Nothing is installed globally. Built fixture binaries and
-downloads are not committed, apart from that one package.
+downloads are not committed.
 
 ## Use
 
