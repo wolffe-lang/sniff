@@ -3,7 +3,7 @@
 
   oracle-image-key [ROOT]            the key tools/in-container tags the image with: the first 20 hex digits of a
                                      sha256 over the five files that pin the image (its Containerfile, the package
-                                     versions, the snapshot's date and the two scripts that read the snapshot)
+                                     versions, the snapshot's date, the inputs lock and the fetcher that reads it)
   oracle-image-key --cache [ROOT]    key=, save= and image= lines for the job's GITHUB_OUTPUT, from GITHUB_EVENT_NAME,
                                      GITHUB_REF, RUNNER_ARCH, BRANCH_CACHE_ENTRY (a dispatch's branch-cache-entry
                                      input) and SNIFF_IMAGE_PREFIX
@@ -19,8 +19,8 @@ import os
 from pathlib import Path
 import sys
 
-PINS = ('ci/oracle.Containerfile', 'ci/packages.txt', 'ci/apt-snapshot', 'ci/snapshot-update.sh',
-        'ci/snapshot-install.sh')
+PINS = ('ci/oracle.Containerfile', 'ci/packages.txt', 'ci/apt-snapshot', 'ci/oracle-inputs.lock',
+        'ci/oracle-inputs')
 TRUNK = 'refs/heads/trunk'
 TRUNK_EVENTS = ('push', 'schedule', 'workflow_dispatch')
 
