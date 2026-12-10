@@ -8,6 +8,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # cache, the archive's pool, Launchpad's librarian, or the URI the lock names), and no other bytes are taken.
 COPY ci/inputs/debs/*.deb /pins/debs/
 RUN taskset -c "$BUILD_CPUS" sh -ec ' \
+  apt-get update; \
   apt-get install -y --no-install-recommends /pins/debs/*.deb; \
   dpkg-query -W | tr "\t" "=" | sort > /opt/oracle-packages.txt; \
   for tool in gdb llvm-dwarfdump-18 readelf gcc clang gdbserver; do command -v "$tool"; "$tool" --version | head -n 1; sha256sum "$(readlink -f "$(command -v "$tool")")"; done > /opt/oracle-binaries.txt; \
