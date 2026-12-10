@@ -132,12 +132,21 @@ keyed = [s for s in steps if re.search(r'^id:\s*cache\b', s, re.M) or re.search(
 check('the job asks the script for its entry',
       len(keyed) == 1 and 'tools/oracle-image-key --cache' in keyed[0] and 'GITHUB_OUTPUT' in keyed[0],
       '(%d steps)' % len(keyed))
-restores = steps_using('actions/cache/restore')
+# the image's own cache steps (path target/oracle-image.tar); the image's inputs have theirs (path ci/inputs), held by
+# ci/oracle-inputs-test.py, and gated here on the same answer
+restores = [s for s in steps_using('actions/cache/restore') if 'path: target/oracle-image.tar' in s]
 check('it restores the script\'s entry',
       len(restores) == 1 and '${{ steps.cache.outputs.key }}' in restores[0] and re.search(r'id:\s*restore\b', restores[0]))
-saves = [s for s in re.split(r'(?m)^      - ', text) if re.search(r'uses:\s*actions/cache/save@', s)]
-check('the workflow saves in one place, the Linux job', len(saves) == 1 and len(steps_using('actions/cache/save')) == 1,
-      '(%d saves)' % len(saves))
+every_save = [s for s in re.split(r'(?m)^      - ', text) if re.search(r'uses:\s*actions/cache/save@', s)]
+saves = [s for s in every_save if 'path: target/oracle-image.tar' in s]
+inputs_saves = [s for s in every_save if 'path: ci/inputs' in s]
+check('the workflow saves the image in one place, the Linux job, and its inputs in one more',
+      len(saves) == 1 and len(inputs_saves) == 1 and len(every_save) == 2 and len(steps_using('actions/cache/save')) == 2,
+      '(%d saves)' % len(every_save))
+if inputs_saves:
+    cond = re.search(r'(?m)^\s*if:\s*(.+)$', inputs_saves[0])
+    check('the inputs save too runs only when the script said yes', bool(cond) and "steps.cache.outputs.save == 'yes'" in cond.group(1),
+          '(if: %s)' % (cond.group(1) if cond else ''))
 if saves:
     cond = re.search(r'(?m)^\s*if:\s*(.+)$', saves[0])
     cond = cond.group(1) if cond else ''
