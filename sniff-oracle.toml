@@ -3,12 +3,6 @@
 [container]
 base = "docker.io/library/ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55"
 apt_snapshot = "20261106T000000Z"
-bootstrap_ca_version = "20260816ubuntu0.24.04.2"
-bootstrap_ca_sha256 = "f9fbacd417b515450b831032cc39d18059e9874e67525679a43c16071dabf9a0"
-# Kept in the tree as ci/bootstrap/<file>, byte for byte from this source,
-# whose signed noble-updates index names the same SHA-256.
-bootstrap_ca_source = "https://snapshot.ubuntu.com/ubuntu/20261106T000000Z/pool/main/c/ca-certificates/ca-certificates_20260816ubuntu0.24.04.2_all.deb"
-bootstrap_image_sha256 = "ed9faeb7275e795b09d6e945c86dff0ba4cc6d55b65db3e32e94a17f7742d84f"
 packages_sha256 = "89747d915572cb42dcf5290e548e78d49e8b714a7539f64feaf180d622b78026"
 binary_manifest_sha256 = "bb7cd20f107a174821add6d5d55e537622480375b13167e383694196a5461b79"
 

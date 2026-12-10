@@ -8,13 +8,23 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def qemu_problems(q, content):
-    """What is wrong between QEMU's pin and the image recipe: the image builds the tarball the pin names, by its
-    digest, with the configure line the pin names; the pinned line is options only, never a host's path."""
+def qemu_problems(q, content, lock=None):
+    """What is wrong between QEMU's pin, the inputs lock and the image recipe: the lock names the tarball by the pin's
+    source and digest, the image copies that locked file in (it fetches nothing) and checks it by the pin's digest,
+    and builds it with the configure line the pin names; the pinned line is options only, never a host's path."""
     bad = []
+    if lock is None:
+        lock = (ROOT / 'ci/oracle-inputs.lock').read_text()
+    tarball = q['source'].rsplit('/', 1)[1]
     if q['source'] != 'https://download.qemu.org/qemu-%s.tar.xz' % q['version'] or q['version_line'] != 'QEMU emulator version ' + q['version']:
         bad.append('qemu pin names another release than its version')
-    if ('curl -fsSL --proto =https -o /tmp/qemu.tar.xz %s;' % q['source']) not in content:
+    if not any(line.split()[1:3] == [q['source'], tarball] and line.split()[4:5] == ['SHA256:' + q['source_sha256']]
+               for line in lock.splitlines() if len(line.split()) == 5 and not line.startswith('#')):
+        bad.append('qemu lock line differs from pin')
+    code = '\n'.join(line for line in content.splitlines() if not line.lstrip().startswith('#'))
+    if 'download.qemu.org' in code or 'curl ' in code or 'wget ' in code:
+        bad.append('qemu tarball is fetched in the image')
+    if ('COPY ci/inputs/debs/%s /tmp/qemu.tar.xz' % tarball) not in content.splitlines():
         bad.append('qemu source differs from pin')
     if ('printf "%%s  %%s\\n" %s /tmp/qemu.tar.xz | sha256sum -c -' % q['source_sha256']) not in content:
         bad.append('qemu source check differs from pin')
@@ -56,25 +66,9 @@ def main():
     if (ROOT / 'ci/apt-snapshot').read_text().strip() != c['apt_snapshot']:
         raise ValueError('snapshot differs from pin')
     content = (ROOT / 'ci/oracle.Containerfile').read_text()
-    filename = 'ca-certificates_%s_all.deb' % c['bootstrap_ca_version']
-    url = 'https://snapshot.ubuntu.com/ubuntu/%s/pool/main/c/ca-certificates/%s' % (c['apt_snapshot'], filename)
-    if c['bootstrap_ca_source'] != url:
-        raise ValueError('certificate bootstrap source differs from pin')
-    # The image build fetches nothing before apt: the bootstrap is in the tree, by digest.
+    # The image build fetches nothing: every package and QEMU's tarball are ci/oracle-inputs.lock's, copied in.
     if any(line.split()[:1] == ['ADD'] for line in content.splitlines()):
-        raise ValueError('image recipe fetches with ADD; keep the file in the tree by digest')
-    vendored = ROOT / 'ci/bootstrap' / filename
-    if not vendored.is_file():
-        raise ValueError('certificate bootstrap not in the tree: ci/bootstrap/' + filename)
-    for _ in range(2):
-        if hashlib.sha256(vendored.read_bytes()).hexdigest() != c['bootstrap_ca_sha256']:
-            raise ValueError('certificate bootstrap digest differs from pin')
-    if ('COPY ci/bootstrap/%s /pins/bootstrap-ca.deb' % filename) not in content.splitlines():
-        raise ValueError('certificate bootstrap copy differs from pin')
-    if ('printf "%%s  %%s\\n" %s /pins/bootstrap-ca.deb | sha256sum -c -' % c['bootstrap_ca_sha256']) not in content:
-        raise ValueError('certificate bootstrap check differs from pin')
-    if 'ca-certificates=%s' % c['bootstrap_ca_version'] not in (ROOT / 'ci/packages.txt').read_text().splitlines():
-        raise ValueError('certificate bootstrap differs from package lock')
+        raise ValueError('image recipe fetches with ADD; lock the file in ci/oracle-inputs.lock')
     # argument vectors are options only: no paths, no shell words
     for key in ('arguments', 'notes_arguments'):
         vector = oracle['readelf'][key]
