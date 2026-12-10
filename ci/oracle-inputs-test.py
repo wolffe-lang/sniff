@@ -26,6 +26,12 @@ the machine):
               still asked for a file no other source gives
   budget      a set that outruns its budget ends in FETCH-FAILURE, exit 75
   stall       a source that never answers is ended at the per-file bound
+  rounds      a file every source has failed is asked for again, source by
+              source, while its own bound has room, and a later round's
+              answer is taken; a source that said it does not hold the file
+              is not asked again; no round outlasts the file's bound or the
+              set's budget; a file every source says it does not hold ends
+              after one round
   lock        the lock's lines are `SET URI FILE SIZE SHA512:HEX`: one line a
               package, the recipe's snapshot, the file named from its URI,
               every package at the version ci/packages.txt pins; and one line
@@ -226,6 +232,51 @@ class Fetch(unittest.TestCase):
         p = rig.run(rig.lock(snap.base), lib.base, pool.base + 'ubuntu/', file_seconds='2')
         self.assertEqual(p.returncode, 0, 'stall\n' + p.all)
         self.assertLess(p.seconds, 20, 'stall-bounded')
+
+    def test_a_second_round_gives_what_the_first_did_not(self):
+        # R1: the librarian fails the first round and answers the second; the snapshot is out, the pool has none.
+        rig = Rig(self, n=1)
+        lib, snap, pool = Source(self, rig.files, fail_first=1), Source(self, status=503), Source(self, {})
+        p = rig.run(rig.lock(snap.base), lib.base, pool.base + 'ubuntu/', file_seconds='10', pause='0.1')
+        self.assertEqual(p.returncode, 0, 'round-two\n' + p.all)
+        self.assertTrue(rig.complete(), 'round-two-complete')
+        self.assertEqual(lib.hits, 2, 'round-two-librarian-asked-again')
+        self.assertIn('round 2', p.all, 'round-two-named')
+
+    def test_a_source_without_the_file_is_not_asked_again(self):
+        # R2: the pool's 404 stands for every later round of that file.
+        rig = Rig(self, n=1)
+        lib, snap, pool = Source(self, status=503), Source(self, status=503), Source(self, {})
+        p = rig.run(rig.lock(snap.base), lib.base, pool.base + 'ubuntu/', file_seconds='3', pause='0.1')
+        self.assertEqual(p.returncode, 75, 'not-found-once\n' + p.all)
+        self.assertEqual(pool.hits, 1, 'not-found-asked-once')
+
+    def test_rounds_end_within_the_file_bound(self):
+        # R3: every source fails at once; the rounds stop at the file's bound (plus at most one read bound).
+        rig = Rig(self, n=1)
+        lib, snap, pool = Source(self, status=503), Source(self, status=503), Source(self, status=500)
+        p = rig.run(rig.lock(snap.base), lib.base, pool.base + 'ubuntu/', file_seconds='3', pause='0.1')
+        self.assertEqual(p.returncode, 75, 'file-bound\n' + p.all)
+        self.assertRegex(p.all, r'FETCH-FAILURE oracle-inputs: pkg0_1\.0-1_amd64\.deb: cache, archive, librarian, snapshot',
+                         'file-bound-named')
+        self.assertLess(p.seconds, 3 + 4 + 3, 'file-bound-holds')
+
+    def test_rounds_end_within_the_set_budget(self):
+        # R4: the set's budget is shorter than the file's bound; no round starts past it.
+        rig = Rig(self, n=1)
+        lib, snap, pool = Source(self, status=503), Source(self, status=503), Source(self, status=500)
+        p = rig.run(rig.lock(snap.base), lib.base, pool.base + 'ubuntu/', budget='2', file_seconds='30', pause='0.1')
+        self.assertEqual(p.returncode, 75, 'set-budget\n' + p.all)
+        self.assertLess(p.seconds, 2 + 4 + 3, 'set-budget-holds')
+
+    def test_a_file_no_source_holds_ends_after_one_round(self):
+        # R5: every remote source says it does not hold the file: nothing to ask again.
+        rig = Rig(self, n=1)
+        lib, snap, pool = Source(self, {}), Source(self, {}), Source(self, {})
+        p = rig.run(rig.lock(snap.base), lib.base, pool.base + 'ubuntu/', file_seconds='30', pause='0.1')
+        self.assertEqual(p.returncode, 75, 'all-not-found\n' + p.all)
+        self.assertEqual((pool.hits, lib.hits, snap.hits), (1, 1, 1), 'all-not-found-one-round')
+        self.assertLess(p.seconds, 10, 'all-not-found-fast')
 
 
 class Repository(unittest.TestCase):

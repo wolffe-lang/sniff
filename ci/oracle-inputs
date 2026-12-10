@@ -21,9 +21,21 @@ this tries, in order, until one gives the locked size and digest:
              it keeps every version ever published
   snapshot   the lock's URI, three times with pauses of 10 and 20 s
 
-Each read waits at most ORACLE_INPUTS_READ_SECONDS (30), each file at most
-ORACLE_INPUTS_FILE_SECONDS (180), the whole set at most --budget
-($ORACLE_INPUTS_BUDGET or 1800). A
+Each read waits at most ORACLE_INPUTS_READ_SECONDS (30), Launchpad's twice
+that (ORACLE_INPUTS_LIBRARIAN_READ_SECONDS, 60: from hosted runners it has
+answered in up to a minute); each try at most ORACLE_INPUTS_FILE_SECONDS
+(180), the whole set at most --budget ($ORACLE_INPUTS_BUDGET or 1800).
+
+A file every source has failed is not given up at once: while its own bound
+(ORACLE_INPUTS_FILE_SECONDS from its first try) has room, the sources are
+asked again in the same order, once each, `round 2`, `round 3` and on, 10 s
+apart, and the first round that gives the locked bytes ends it. A source that
+answered that it does not hold the file (HTTP 404) is not asked again for it,
+so a file no source holds ends after one round. No round starts past the
+file's bound or the set's budget, and no try of a later round runs past the
+file's bound; when nothing is left, the file ends in FETCH-FAILURE as below,
+with the number of rounds. A later round's answer counts as that source's
+and clears its failures, as any answer does. A
 remote source that fails two files in a row is asked last from then on, until
 it gives a file again: it costs nothing while another source gives, and is
 still asked for a file no other source gives. A source that answers that it
@@ -99,6 +111,7 @@ def get(url, file_deadline, read_seconds):
 
 def fetch(a):
     read_seconds = float(os.environ.get('ORACLE_INPUTS_READ_SECONDS', '30'))
+    reads = {'librarian': float(os.environ.get('ORACLE_INPUTS_LIBRARIAN_READ_SECONDS', str(2 * read_seconds)))}
     file_seconds = float(os.environ.get('ORACLE_INPUTS_FILE_SECONDS', '180'))
     pause = float(os.environ.get('ORACLE_INPUTS_PAUSE', '1'))
     rows = lock_rows(a.lock, a.set)
@@ -126,41 +139,57 @@ def fetch(a):
                  ('librarian', a.librarian + row['file'], 1), ('snapshot', row['uri'], 3)]
         order.sort(key=lambda source: failures[source[0]] >= 2)
         got = served = None
-        for label, url, tries in order:
-            if url is None:
-                continue
-            absent = False
-            for n in range(tries):
-                if time.monotonic() > deadline:
-                    say('FETCH-FAILURE oracle-inputs: %s: the set outran its %d s budget' % (row['file'], a.budget))
-                    return FETCH_FAILURE
-                try:
-                    data, final = get(url, min(time.monotonic() + file_seconds, deadline), read_seconds)
-                except (urllib.error.URLError, OSError, TimeoutError, ValueError) as e:
-                    say('try %s %s %d of %d: %s' % (label, row['file'], n + 1, tries, getattr(e, 'reason', e)))
-                    if getattr(e, 'code', None) == 404:
-                        absent = True
-                        break
-                    if n + 1 < tries:
-                        time.sleep(pause * (10 if n == 0 else 20))
-                    continue
-                if not good(row, data):
-                    say('MISMATCH %s from %s (%d bytes)' % (row['file'], label, len(data)))
+        file_end = time.monotonic() + file_seconds
+        absent = set()
+        rounds = 0
+        while got is None:
+            rounds += 1
+            if rounds > 1:
+                left = [s for s in order if s[1] is not None and s[0] not in absent]
+                gap = max(pause * 10, 0.1)
+                if not left or time.monotonic() + gap >= min(file_end, deadline):
                     break
-                got, served = data, final
-                break
-            if got is not None:
-                failures[label] = 0
-                used[label] += 1
-                say('FETCHED %s bytes=%d source=%s' % (row['file'], len(got), served))
-                break
-            if absent:
-                continue
-            failures[label] += 1
-            if failures[label] == 2:
-                say('%s asked last from now on, after 2 consecutive failures' % label)
+                time.sleep(gap)
+            for label, url, tries in order:
+                if url is None or label in absent:
+                    continue
+                for n in range(tries if rounds == 1 else 1):
+                    if time.monotonic() > deadline:
+                        say('FETCH-FAILURE oracle-inputs: %s: the set outran its %d s budget' % (row['file'], a.budget))
+                        return FETCH_FAILURE
+                    if rounds > 1 and time.monotonic() >= file_end:
+                        break
+                    try_end = time.monotonic() + file_seconds if rounds == 1 else file_end
+                    try:
+                        data, final = get(url, min(try_end, deadline), reads.get(label, read_seconds))
+                    except (urllib.error.URLError, OSError, TimeoutError, ValueError) as e:
+                        at = '%d of %d' % (n + 1, tries) if rounds == 1 else 'round %d' % rounds
+                        say('try %s %s %s: %s' % (label, row['file'], at, getattr(e, 'reason', e)))
+                        if getattr(e, 'code', None) == 404:
+                            absent.add(label)
+                            break
+                        if rounds == 1 and n + 1 < tries:
+                            time.sleep(pause * (10 if n == 0 else 20))
+                        continue
+                    if not good(row, data):
+                        say('MISMATCH %s from %s (%d bytes)' % (row['file'], label, len(data)))
+                        break
+                    got, served = data, final
+                    break
+                if got is not None:
+                    failures[label] = 0
+                    used[label] += 1
+                    say('FETCHED %s bytes=%d source=%s%s' % (row['file'], len(got), served,
+                                                              '' if rounds == 1 else ' (round %d)' % rounds))
+                    break
+                if label in absent or rounds > 1:
+                    continue
+                failures[label] += 1
+                if failures[label] == 2:
+                    say('%s asked last from now on, after 2 consecutive failures' % label)
         if got is None:
-            say('FETCH-FAILURE oracle-inputs: %s: cache, archive, librarian, snapshot' % row['file'])
+            say('FETCH-FAILURE oracle-inputs: %s: cache, archive, librarian, snapshot (%d round%s)'
+                % (row['file'], rounds - 1 if rounds > 1 else 1, '' if rounds <= 2 else 's'))
             print('::error title=Oracle input fetch failure::%s: no source gave its locked bytes; '
                   'no gate leaf ran.' % row['file'], flush=True)
             return FETCH_FAILURE
