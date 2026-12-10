@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""oracle-inputs: the .deb files an oracle image installs, by digest.
+
+    oracle-inputs fetch --lock LOCK --set SET --out DIR
+                        [--librarian BASE] [--archive BASE] [--budget SECONDS]
+
+The lock holds `SET URI FILE SIZE TYPE:HEX` lines, the fields
+`apt-get install --print-uris` prints with the set's name first: the URI is
+the file in Ubuntu's snapshot archive, and SIZE and the digest are the ones
+Ubuntu's signed Packages index gives for that version. For every file of SET
+this tries, in order, until one gives the locked size and digest:
+
+  cache      OUT/debs/<pool file> already there (the Actions cache restores it)
+  archive    the same pool path on the live archive (BASE, default
+             $ORACLE_INPUTS_ARCHIVE or http://archive.ubuntu.com/ubuntu/),
+             once: it holds every version still current, is mirrored apart
+             from the two below, and says at once when it has a file no more
+  librarian  Launchpad's librarian by the pool file's name (BASE, default
+             $ORACLE_INPUTS_LIBRARIAN or
+             https://launchpad.net/ubuntu/+archive/primary/+files/), once;
+             it keeps every version ever published
+  snapshot   the lock's URI, three times with pauses of 10 and 20 s
+
+Each read waits at most ORACLE_INPUTS_READ_SECONDS (30), each file at most
+ORACLE_INPUTS_FILE_SECONDS (180), the whole set at most --budget
+($ORACLE_INPUTS_BUDGET or 1800). A
+remote source that fails two files in a row is asked last from then on, until
+it gives a file again: it costs nothing while another source gives, and is
+still asked for a file no other source gives. A source that answers that it
+does not hold a file (HTTP 404) has not failed. Bytes that are not the lock's are refused (`MISMATCH FILE from SOURCE`)
+and the next source is tried. A file no source gives ends the run with
+`FETCH-FAILURE oracle-inputs: FILE: cache, archive, librarian, snapshot` and
+exit 75, a set that outruns its budget with `FETCH-FAILURE oracle-inputs:
+FILE: the set outran its N s budget`: a fetch failure, never a verdict. FILE
+is the pool file's name (the URI's last part), as the files are kept. A lock
+that cannot be read as one exits 1: that is the repository's error.
+
+Each file fetched prints `FETCHED FILE bytes=N source=URL` (the URL that gave
+it, after redirects) and goes in OUT/sources.txt as `FILE BYTES SHA256 URL`.
+Exit 0 prints `SET NAME files=N bytes=B cache=C librarian=L snapshot=S
+archive=A`, then `FETCH OK`.
+"""
+import argparse
+import hashlib
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+LIBRARIAN = 'https://launchpad.net/ubuntu/+archive/primary/+files/'
+ARCHIVE = 'http://archive.ubuntu.com/ubuntu/'
+FETCH_FAILURE = 75
+SNAPSHOT = re.compile(r'^(https?://[^/]+/ubuntu/\d{8}T\d{6}Z/)(pool/.+)$')
+
+
+def say(*words):
+    print(*words, flush=True)
+
+
+def lock_rows(path, want):
+    rows = []
+    for line in Path(path).read_text().splitlines():
+        f = line.split()
+        if len(f) == 5 and f[0] == want:
+            kind, _, hexd = f[4].partition(':')
+            algo = {'SHA512': 'sha512', 'SHA256': 'sha256'}.get(kind.upper())
+            if algo is None or not hexd:
+                raise SystemExit('oracle-inputs: REFUSED a weak or unknown digest for %s: %s' % (f[2], f[4]))
+            url = urllib.parse.urlsplit(f[1])
+            if url.scheme != 'https' and url.hostname != '127.0.0.1':
+                raise SystemExit('oracle-inputs: REFUSED %s: the snapshot is read over https' % f[1])
+            rows.append({'uri': f[1], 'file': f[1].rsplit('/', 1)[1], 'size': int(f[3]), 'algo': algo,
+                         'hex': hexd.lower()})
+    if not rows:
+        raise SystemExit('oracle-inputs: REFUSED no lines for set %s in %s' % (want, path))
+    return rows
+
+
+def good(row, data):
+    return len(data) == row['size'] and hashlib.new(row['algo'], data).hexdigest() == row['hex']
+
+
+def get(url, file_deadline, read_seconds):
+    req = urllib.request.Request(url, headers={'User-Agent': 'oracle-inputs'})
+    with urllib.request.urlopen(req, timeout=read_seconds) as r:
+        chunks = []
+        while True:
+            if time.monotonic() > file_deadline:
+                raise TimeoutError('the per-file limit')
+            b = r.read(1 << 20)
+            if not b:
+                return b''.join(chunks), r.geturl()
+            chunks.append(b)
+
+
+def fetch(a):
+    read_seconds = float(os.environ.get('ORACLE_INPUTS_READ_SECONDS', '30'))
+    file_seconds = float(os.environ.get('ORACLE_INPUTS_FILE_SECONDS', '180'))
+    pause = float(os.environ.get('ORACLE_INPUTS_PAUSE', '1'))
+    rows = lock_rows(a.lock, a.set)
+    debs = Path(a.out) / 'debs'
+    debs.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + a.budget
+    failures = {'librarian': 0, 'snapshot': 0, 'archive': 0}
+    used = {'cache': 0, 'librarian': 0, 'snapshot': 0, 'archive': 0}
+    total = 0
+    sources = []
+    for row in rows:
+        target = debs / row['file']
+        if target.is_file():
+            data = target.read_bytes()
+            if good(row, data):
+                used['cache'] += 1
+                total += row['size']
+                sources.append('%s %d %s cache\n' % (row['file'], row['size'], hashlib.sha256(data).hexdigest()))
+                continue
+        if target.exists():
+            say('MISMATCH %s from cache; fetching it again' % row['file'])
+            target.unlink()
+        m = SNAPSHOT.match(row['uri'])
+        order = [('archive', a.archive + m.group(2) if m else None, 1),
+                 ('librarian', a.librarian + row['file'], 1), ('snapshot', row['uri'], 3)]
+        order.sort(key=lambda source: failures[source[0]] >= 2)
+        got = served = None
+        for label, url, tries in order:
+            if url is None:
+                continue
+            absent = False
+            for n in range(tries):
+                if time.monotonic() > deadline:
+                    say('FETCH-FAILURE oracle-inputs: %s: the set outran its %d s budget' % (row['file'], a.budget))
+                    return FETCH_FAILURE
+                try:
+                    data, final = get(url, min(time.monotonic() + file_seconds, deadline), read_seconds)
+                except (urllib.error.URLError, OSError, TimeoutError, ValueError) as e:
+                    say('try %s %s %d of %d: %s' % (label, row['file'], n + 1, tries, getattr(e, 'reason', e)))
+                    if getattr(e, 'code', None) == 404:
+                        absent = True
+                        break
+                    if n + 1 < tries:
+                        time.sleep(pause * (10 if n == 0 else 20))
+                    continue
+                if not good(row, data):
+                    say('MISMATCH %s from %s (%d bytes)' % (row['file'], label, len(data)))
+                    break
+                got, served = data, final
+                break
+            if got is not None:
+                failures[label] = 0
+                used[label] += 1
+                say('FETCHED %s bytes=%d source=%s' % (row['file'], len(got), served))
+                break
+            if absent:
+                continue
+            failures[label] += 1
+            if failures[label] == 2:
+                say('%s asked last from now on, after 2 consecutive failures' % label)
+        if got is None:
+            say('FETCH-FAILURE oracle-inputs: %s: cache, archive, librarian, snapshot' % row['file'])
+            print('::error title=Oracle input fetch failure::%s: no source gave its locked bytes; '
+                  'no gate leaf ran.' % row['file'], flush=True)
+            return FETCH_FAILURE
+        partial = target.with_suffix('.partial')
+        partial.write_bytes(got)
+        os.replace(partial, target)
+        total += row['size']
+        sources.append('%s %d %s %s\n' % (row['file'], len(got), hashlib.sha256(got).hexdigest(), served))
+    keep = {r['file'] for r in rows}
+    for stray in debs.iterdir():
+        if stray.name not in keep:
+            stray.unlink()
+    (Path(a.out) / 'sources.txt').write_text(''.join(sources))
+    say('SET %s files=%d bytes=%d cache=%d librarian=%d snapshot=%d archive=%d'
+        % (a.set, len(rows), total, used['cache'], used['librarian'], used['snapshot'], used['archive']))
+    say('FETCH OK')
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest='command', required=True)
+    f = sub.add_parser('fetch')
+    f.add_argument('--lock', required=True)
+    f.add_argument('--set', required=True)
+    f.add_argument('--out', required=True)
+    f.add_argument('--librarian', default=os.environ.get('ORACLE_INPUTS_LIBRARIAN', LIBRARIAN))
+    f.add_argument('--archive', default=os.environ.get('ORACLE_INPUTS_ARCHIVE', ARCHIVE))
+    f.add_argument('--budget', type=float, default=float(os.environ.get('ORACLE_INPUTS_BUDGET', '1800')))
+    a = p.parse_args()
+    return fetch(a)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
