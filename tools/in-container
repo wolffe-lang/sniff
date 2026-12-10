@@ -21,7 +21,19 @@ if [ -n "${SNIFF_BUILD_MEMORY:-}" ]; then build_args+=(--memory "$SNIFF_BUILD_ME
 if [ "${SNIFF_IMAGE_RESTORED:-0}" = 1 ] && "$engine" image inspect "$image" > /dev/null 2>&1; then
   echo "oracle image $image restored: not built"
 else
-  "$engine" build "${build_args[@]}" -f "$root/ci/oracle.Containerfile" -t "$image" "$root"
+  # A build fetches nothing: every .deb it installs and QEMU's release tarball are ci/oracle-inputs.lock's, fetched
+  # first by digest into ci/inputs/debs/ (the Actions cache, the archive's pool, Launchpad's librarian, or the URI the
+  # lock names). A file no source gives is a fetch failure, exit 75, never a gate verdict, and no build starts.
+  status=0
+  python3 -I "$root/ci/oracle-inputs" fetch --lock "$root/ci/oracle-inputs.lock" --set oracle --out "$root/ci/inputs" || status=$?
+  if [ "$status" -eq 75 ]; then
+    echo 'FETCH-FAILURE oracle image: no source gave every locked input; no gate leaf ran'
+    exit 75
+  elif [ "$status" -ne 0 ]; then
+    echo "FAIL oracle-image: ci/oracle-inputs exited $status"
+    exit 1
+  fi
+  "$engine" build --network=none "${build_args[@]}" -f "$root/ci/oracle.Containerfile" -t "$image" "$root"
 fi
 mkdir -p "$root/target/oracle"
 "$engine" image inspect "$image" --format '{{.Id}}' | tee "$root/target/oracle/image-id.txt"
