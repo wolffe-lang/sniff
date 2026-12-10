@@ -21,8 +21,8 @@ root = Path(__file__).resolve().parent.parent
 tmp = root / 'target' / 'tmp'
 tmp.mkdir(parents=True, exist_ok=True)
 SCRIPT = root / 'tools' / 'oracle-image-key'
-PINS = ('ci/oracle.Containerfile', 'ci/packages.txt', 'ci/apt-snapshot', 'ci/snapshot-update.sh',
-        'ci/snapshot-install.sh')
+PINS = ('ci/oracle.Containerfile', 'ci/packages.txt', 'ci/apt-snapshot', 'ci/oracle-inputs.lock',
+        'ci/oracle-inputs')
 TRUNK = 'refs/heads/trunk'
 failures = []
 
