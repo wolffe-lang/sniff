@@ -167,6 +167,9 @@ fn dwarf_info_unit(
     mut info: DwarfInfo,
     mut c: Cursor,
     limits: DwarfInfoLimits,
+    keep: bool,
+    mut attrs: int,
+    mut refs: List[u64],
 ) -> () ! DwarfInfoError {
     let header = dwarf_unit_header(data, mut c)?
     info.fuel_remaining = c.fuel
@@ -192,7 +195,7 @@ fn dwarf_info_unit(
                 tag: 0,
                 has_children: false,
                 is_null: true,
-                first_attribute: info.attributes.len,
+                first_attribute: attrs,
                 attribute_count: 0,
             })
             if parents.len > 0 {
@@ -206,17 +209,22 @@ fn dwarf_info_unit(
         let children = info.tables[table].abbrevs[slot].children
         let spec_count = info.tables[table].abbrevs[slot].attrs.len
         let index = info.entries.len
-        let first_attribute = info.attributes.len
+        let first_attribute = attrs
         var k: int = 0
         while k < spec_count {
-            if info.attributes.len >= limits.attributes { return resource_limit }
+            if attrs >= limits.attributes { return resource_limit }
             let spec = copy info.tables[table].abbrevs[slot].attrs[k]
             let value = dwarf_form(data, mut body, header, spec)?
-            (mut info.attributes).push(DwarfAttribute {
-                entry: index,
-                attribute: spec.attribute,
-                value: value,
-            })
+            if keep {
+                (mut info.attributes).push(DwarfAttribute {
+                    entry: index,
+                    attribute: spec.attribute,
+                    value: value,
+                })
+            } else if dwarf_info_is_reference(value.form) {
+                (mut refs).push(dwarf_info_ref_word(info, unit_index, header, attrs, value))
+            }
+            attrs += 1
             k += 1
         }
         (mut info.entries).push(DwarfEntry {
@@ -341,6 +349,29 @@ pub fn dwarf_info_read(
     abbrev_span: ByteSpan,
     limits: DwarfInfoLimits,
 ) -> DwarfInfo ! DwarfInfoError {
+    dwarf_info_read_with(data, info_span, abbrev_span, limits, true)?
+}
+
+/// dwarf_info_read's entries, units and tables with no attribute list: every attribute is decoded and checked as
+/// there (the same failures, in the same order, and the same work charged), but none is kept, so a value is
+/// decoded again from the section when it is asked for (dwarf_info_value). The attribute list was 64 bytes an
+/// attribute, 1,428,561 of them (89 MiB) on a wolf program's linked runtime (notes/sn10-memory.md).
+pub fn dwarf_info_read_entries(
+    data: List[byte],
+    info_span: ByteSpan,
+    abbrev_span: ByteSpan,
+    limits: DwarfInfoLimits,
+) -> DwarfInfo ! DwarfInfoError {
+    dwarf_info_read_with(data, info_span, abbrev_span, limits, false)?
+}
+
+fn dwarf_info_read_with(
+    data: List[byte],
+    info_span: ByteSpan,
+    abbrev_span: ByteSpan,
+    limits: DwarfInfoLimits,
+    keep: bool,
+) -> DwarfInfo ! DwarfInfoError {
     if limits.input_bytes < 0 || limits.dies < 0 || limits.attributes < 0 || limits.work < 0 {
         return resource_limit
     }
@@ -369,13 +400,19 @@ pub fn dwarf_info_read(
     if want_attributes > limits.attributes { want_attributes = limits.attributes }
     var want_entries = info_span.length / 8
     if want_entries > limits.dies * 2 { want_entries = limits.dies * 2 }
-    (mut info.attributes).reserve(want_attributes)
+    if keep { (mut info.attributes).reserve(want_attributes) }
     (mut info.entries).reserve(want_entries)
+    var attrs: int = 0
+    var refs: List[u64] = []
     var c = cursor(info_span.start, info_end, limits.work)
     while c.pos < c.end {
         c.fuel = info.fuel_remaining
-        dwarf_info_unit(data, mut info, mut c, limits)?
+        dwarf_info_unit(data, mut info, mut c, limits, keep, mut attrs, mut refs)?
         info.fuel_remaining = c.fuel
+    }
+    if !keep {
+        dwarf_info_check_refs(mut info, attrs, refs)?
+        return info
     }
     // One bit per byte of the section marks each non-null entry start, so every reference
     // is checked by one load where a binary search per reference was 15% of startup on a
@@ -407,6 +444,103 @@ pub fn dwarf_info_read(
         i += 1
     }
     info
+}
+
+/// One reference an entries-only read checks at the end, packed in a word: the attribute's ordinal in the upper
+/// 32 bits, and in the lower 32 the byte of the .debug_info span it names, or all ones when it lies outside the
+/// span or past its own unit (the checks dwarf_info_read makes, in its order). The default caps keep both under 2^32.
+fn dwarf_info_ref_word(
+    info: DwarfInfo,
+    unit_index: int,
+    header: DwarfUnit,
+    ordinal: int,
+    value: DwarfValue,
+) -> u64 {
+    var base: int = 0
+    var limit: int = 0
+    if value.form == 16 {
+        base = info.info.start
+        limit = info.info.length
+    } else {
+        base = header.start
+        limit = header.end - base
+    }
+    let none: u64 = 4294967295
+    var k: u64 = none
+    if value.raw < limit as u64 {
+        let at = base + value.raw as int - info.info.start
+        if at >= 0 && at < info.info.length && at < 4294967295 { k = at as u64 }
+    }
+    ordinal as u64 << 32 | k
+}
+
+/// The reference check of an entries-only read: dwarf_info_read's loop over its attribute list, charged the same
+/// work (one an attribute, one more a reference) and failing at the same point, over the packed references alone.
+fn dwarf_info_check_refs(mut info: DwarfInfo, attrs: int, refs: List[u64]) -> () ! DwarfInfoError {
+    let starts = dwarf_info_starts(info)
+    var done: int = 0
+    var r: int = 0
+    while r < refs.len {
+        let ordinal = (refs[r] >> 32) as int
+        let k = refs[r] & 4294967295
+        // the attributes before this one, then this one and its reference charge
+        dwarf_info_charge(mut info.fuel_remaining, ordinal - done)?
+        dwarf_info_charge(mut info.fuel_remaining, 1)?
+        dwarf_info_charge(mut info.fuel_remaining, 1)?
+        done = ordinal + 1
+        if k == 4294967295 { return dwarf_info_invalid_reference }
+        let at = k as int
+        if starts[at / 64] >> (at % 64) as u64 & 1 == 0 { return dwarf_info_invalid_reference }
+        r += 1
+    }
+    dwarf_info_charge(mut info.fuel_remaining, attrs - done)?
+}
+
+/// One attribute's value, decoded on demand: found is false when the entry has none.
+pub struct DwarfAttrHit {
+    pub found: bool,
+    pub value: DwarfValue,
+}
+
+/// The value of attribute on entry, the first in declaration order, decoded again from the section through the
+/// entry's abbreviation (an entries-only read keeps no values). The read decoded every value once already, so a
+/// failure here means the entry is not one of that read's; it answers not found.
+pub fn dwarf_info_value(
+    data: List[byte],
+    info: DwarfInfo,
+    entry: int,
+    attribute: u64,
+) -> DwarfAttrHit {
+    let miss = DwarfAttrHit {
+        found: false,
+        value: DwarfValue {
+            declared_form: 0,
+            form: 0,
+            raw: 0,
+            signed_value: 0,
+            bytes: ByteSpan { start: 0, length: 0 },
+        },
+    }
+    if entry < 0 || entry >= info.entries.len || info.entries[entry].is_null { return miss }
+    let unit = info.entries[entry].unit
+    if unit < 0 || unit >= info.units.len { return miss }
+    let table = info.units[unit].abbrev_table
+    var fuel: int = 1000000
+    let slot = dwarf_info_find_abbrev(info, table, info.entries[entry].code, mut fuel) else {
+        return miss
+    }
+    let header = copy info.units[unit].header
+    var c = cursor(info.entries[entry].offset, header.end, 67108864)
+    let _ = uleb64(data, mut c) else { return miss }
+    let n = info.tables[table].abbrevs[slot].attrs.len
+    var k: int = 0
+    while k < n {
+        let spec = copy info.tables[table].abbrevs[slot].attrs[k]
+        let value = dwarf_form(data, mut c, header, spec) else { return miss }
+        if spec.attribute == attribute { return DwarfAttrHit { found: true, value: value } }
+        k += 1
+    }
+    miss
 }
 
 /// A bitset over the .debug_info span: bit k is set when a non-null entry starts at
