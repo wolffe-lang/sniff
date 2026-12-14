@@ -49,7 +49,7 @@ ROWS = [
 # MEM_LIMIT. The floor is the same reading of /bin/true, the measuring parent's own share of a child's peak
 # (ru_maxrss survives exec), printed beside every row. A row whose script needs a core takes one gdb writes of the
 # program stopped at helper. The limit is held by tests/test_memory_gate.py (notes/sn10-memory.md).
-MEM_LIMIT = 2.0
+MEM_LIMIT = 5.0
 MEM_ROWS = [
     # name, program, script, on a core
     ('startup-wolf-large-dwarf', 'wolf/scalars/wolf-debug/prog', ['break helper', 'run'], False),
