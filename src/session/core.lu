@@ -69,13 +69,9 @@ fn core_file_piece(s: Session, addr: u64, want: int) -> List[byte] {
             var k = (m.end - addr) as int
             if k > want { k = want }
             if s.core_files[fi].prog {
-                let image = prog_image(s.prog)
-                if at > image.len as u64 { return out }
-                let left = image.len - at as int
-                if k > left { k = left }
-                var j = 0
-                while j < k { (mut out).push(image[at as int + j]); j += 1 }
-                return out
+                // the program's own bytes, read in place (a copy per read stayed resident, notes/sn10-memory.md)
+                if s.prog.img.len > 0 { return bytes_from(s.prog.img, at, k) }
+                return bytes_from(s.prog.data, at, k)
             }
             if at > s.core_files[fi].data.len as u64 { return out }
             let left = s.core_files[fi].data.len - at as int
@@ -202,10 +198,16 @@ fn core_drop(mut s: Session) {
     s.libs = []
 }
 
-/// The program's own bytes: a Mach-O program's image (its DWARF is in the dSYM), an ELF program's file.
-fn prog_image(p: Prog) -> List[byte] {
-    if p.img.len > 0 { return copy p.img }
-    copy p.data
+/// Up to k bytes of data from offset at; none when at is past the end.
+fn bytes_from(data: List[byte], at: u64, k: int) -> List[byte] {
+    var out: List[byte] = []
+    if at > data.len as u64 { return out }
+    var n = k
+    let left = data.len - at as int
+    if n > left { n = left }
+    var j = 0
+    while j < n { (mut out).push(data[at as int + j]); j += 1 }
+    out
 }
 
 /// Whether data starts as a 64-bit little-endian Mach-O does (MH_MAGIC_64).

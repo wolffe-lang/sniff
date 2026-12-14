@@ -272,9 +272,13 @@ fn unwind_fp(s: Session, f: Frame, level: int, in_code: bool) -> Frame ! {no_cal
 }
 
 /// Unwind through the CFI rules of fde. The CFA of frame f is filled in.
+/// The rules are read in place: a copy of the program's file here was resident for the rest of the session, one a
+/// frame (the native arena frees nothing a call allocates, notes/sn10-memory.md).
 fn unwind_cfi(s: Session, f: Frame, fi: int, lookup: u64) -> Frame ! {no_caller} {
-    let fdata = if s.cfi[fi].img { copy s.prog.img } else { copy s.prog.data }
-    unwind_rules(s, f, fdata, s.cfi[fi], file_or_zero(lookup, s.base), s.base)
+    if s.cfi[fi].img {
+        return unwind_rules(s, f, s.prog.img, s.cfi[fi], file_or_zero(lookup, s.base), s.base)?
+    }
+    unwind_rules(s, f, s.prog.data, s.cfi[fi], file_or_zero(lookup, s.base), s.base)?
 }
 
 /// Unwind through the CFI rules of a shared library's fde (libs.lu).
