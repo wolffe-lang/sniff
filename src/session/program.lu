@@ -482,12 +482,31 @@ pub fn sort_lines(mut lines: List[LineEnt]) {
             b = t
             bounds = next
         }
-        var out: List[LineEnt] = []
-        (mut out).reserve(n)
+        // a[i] names the row that belongs at i: each cycle of that permutation is walked once, its first row held
+        // aside, so the rows move in place (a sorted copy of every row was 40 bytes a row more at the peak)
+        var moved: List[bool] = []
+        (mut moved).reserve(n)
         i = 0
-        while i < n { (mut out).push(copy lines[a[i]]); i += 1 }
+        while i < n { (mut moved).push(false); i += 1 }
         i = 0
-        while i < n { lines[i] = copy out[i]; i += 1 }
+        while i < n {
+            if !moved[i] && a[i] != i {
+                let first = copy lines[i]
+                var j = i
+                loop {
+                    moved[j] = true
+                    let k = a[j]
+                    if k == i {
+                        lines[j] = copy first
+                        break
+                    }
+                    lines[j] = copy lines[k]
+                    j = k
+                }
+            }
+            moved[i] = true
+            i += 1
+        }
     }
 }
 
