@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "lane": "sn10",
+  "issue": "sniff#58",
+  "written_before_code": "2026-12-13",
+  "scope": "sniff's peak resident memory on wolf/scalars/wolf-debug/prog (the startup-wolf-large-dwarf row's program): attribute it by reader phase, cut it toward at most 2x gdb 15.1's on `break helper` + `run` and on `bt` over a core of that program, and gate it in tools/session-perf.py, red at trunk cd4490f.",
+  "measured_before_code": {
+    "where": "macOS 15.5 arm64 (a second Mac), sniff cd4490f plus the probe commits (SNIFF_MEMORY_PHASES=1) built --release by wolf 0.2.42; `break helper` (the load) on an x86-64 Linux ELF of the scalars program built -g by an earlier wolf (14,258,952 bytes; .debug_info 4,822,532, .debug_line 1,011,101); peak from getrusage, 3 runs, every run within 0.1%",
+    "element_bytes": "measured by a calibration program on the same build: List[int] 8, List[u32] 4, DwarfEntry 72, DwarfAttribute 64, LineEnt 40; struct fields take their natural sizes",
+    "phases_kib": [
+      [
+        "start",
+        1824,
+        "the process"
+      ],
+      [
+        "file read",
+        29808,
+        "+27,984: the 14.3 MB file, read twice over (the read's own buffer and the list)"
+      ],
+      [
+        "ELF symbols",
+        30432,
+        "+624"
+      ],
+      [
+        "file copy",
+        30480,
+        "+48: the copy into the program reuses the read's freed buffer"
+      ],
+      [
+        "sections",
+        30720,
+        "+240"
+      ],
+      [
+        "DIE tree",
+        160464,
+        "+129,744: 552,642 entries x 72 B = 38,858 KiB and 1,428,561 attributes x 64 B = 89,285 KiB, the reference bitset 589 KiB"
+      ],
+      [
+        "line rows",
+        176352,
+        "+15,888: 128,781 rows x 40 B = 5,030 KiB kept, and every unit's own row table (never freed)"
+      ],
+      [
+        "line sort",
+        183536,
+        "+7,184: two index lists (2,012 KiB) and the sorted copy (5,030 KiB)"
+      ],
+      [
+        "subprograms",
+        186928,
+        "+3,392: 3,212 functions, their names and every name's temporaries"
+      ],
+      [
+        "end",
+        187136,
+        "`break helper`"
+      ]
+    ],
+    "the_native_arena": "wolf's native tier frees nothing a function allocates in the ambient region until the process ends (spec [mem.region.create.3], [mem.region.intra.2]); only a `region { }` block reclaims. So every temporary the loader and the commands make stays resident: each unit's line table, the sort's copies, and on Linux the program's whole file copied per CFI frame unwound (frames.lu unwind_cfi) and per read of the program's own bytes from a core (core.lu core_file_piece)."
+  },
+  "changes": [
+    {
+      "cut": "DIE attributes decoded on demand from the section, never stored",
+      "predicts": "the DIE-tree phase falls by the attribute list, about 89,000 KiB on the ELF above; every value the session reads is the one the stored list held (same decoder, same first match in declaration order); the reader's failures and work charges are unchanged"
+    },
+    {
+      "cut": "no copy of the program's file per CFI frame unwound or per core read of its bytes",
+      "predicts": "on Linux `run` to a breakpoint and `bt` lose about 14 MB per frame unwound through the program's CFI"
+    },
+    {
+      "cut": "the program's file read once into the program, in pieces",
+      "predicts": "the file phase falls from about twice the file to about once"
+    },
+    {
+      "cut": "each unit's line table and the line sort's scratch in their own regions",
+      "predicts": "the line phases fall to the kept rows (about 5,000 KiB here)"
+    }
+  ],
+  "rows": [
+    {
+      "row": "tools/session-perf.py memory startup-wolf-large-dwarf (break helper; run), median peak resident memory of sniff over gdb's, interleaved, peak read per child by wait4",
+      "trunk": "FAIL (about 4.4)",
+      "candidate": "PASS at 2.0 or under"
+    },
+    {
+      "row": "tools/session-perf.py memory core-wolf-large-dwarf (bt on a core gdb wrote of that program at helper)",
+      "trunk": "FAIL (about 4.5)",
+      "candidate": "PASS at 2.0 or under"
+    },
+    {
+      "row": "every existing row of the Linux and macOS gates",
+      "trunk": "PASS",
+      "candidate": "PASS, byte for byte"
+    }
+  ],
+  "plants": [
+    {
+      "plant": "restore the eager attribute load in the session",
+      "local": "FAIL memory startup-wolf-large-dwarf and FAIL memory core-wolf-large-dwarf (ratio about 3.6 and over)",
+      "hosted": "the Linux job's session-perf step red on those two rows by name"
+    },
+    {
+      "plant": "the memory limit loosened to 5.0",
+      "local": "the gate's own row that checks the limit fails: FAIL memory-limit",
+      "hosted": "same, by name"
+    }
+  ]
+}
