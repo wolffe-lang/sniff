@@ -507,6 +507,8 @@ fn prog_load(path: str) -> Prog {
     let size = fs_size(path) else |err| { return prog_failed("cannot read {path}: {err}") }
     if size > 268435456 { return prog_failed("{path} is too large") }
     let data = fs_read_bytes(path) else |err| { return prog_failed("cannot read {path}: {err}") }
+    mem_phase("load-file-read")
+    mem_struct("file-bytes", data.len)
     if data.len >= 4 &&
         data[0] as int == 207 &&
         data[1] as int == 250 &&
@@ -566,6 +568,8 @@ fn prog_load(path: str) -> Prog {
         }
         i += 1
     }
+    mem_phase("load-elf-symbols")
+    mem_struct("elf-symbols", elf.symbols.len)
     load_dwarf(mut p, data)
     p
 }
@@ -576,12 +580,16 @@ fn prog_load(path: str) -> Prog {
 /// over 100 MB of page-faulted memory on a large runtime's DWARF.
 fn load_dwarf(mut p: Prog, data: List[byte]) {
     p.data = copy data
+    mem_phase("load-file-copy")
     var secs = readers.object_sections(p.data) else |err| { p.err = "sections: {err}"; return }
     readers.object_load(mut p.data, mut secs, "--session") else |err| {
         p.err = "sections: {err}"
         return
     }
     p.secs = copy secs
+    mem_phase("load-sections")
+    mem_struct("debug-info-bytes", secs.info.span.length)
+    mem_struct("debug-line-bytes", secs.line.span.length)
     if !secs.info.present || secs.info.span.length == 0 { return }
     let info = readers.dwarf_info_read(
         p.data,
@@ -594,6 +602,10 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
     }
     p.info = info
     p.has_info = true
+    mem_phase("load-info")
+    mem_struct("die-entries", p.info.entries.len)
+    mem_struct("die-attributes", p.info.attributes.len)
+    mem_struct("units", p.info.units.len)
     // a row for every four bytes of the line section, as dwarf_line_read reserves its own
     (mut p.lines).reserve(secs.line.span.length / 4)
     var ui: int = 0
@@ -682,7 +694,10 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
         }
         ui += 1
     }
+    mem_phase("load-lines")
+    mem_struct("line-rows", p.lines.len)
     sort_lines(mut p.lines)
+    mem_phase("load-line-sort")
     // subprograms with ranges
     let subs = subprogram_entries(p.info)
     var si: int = 0
@@ -720,6 +735,8 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
             }
         }
     }
+    mem_phase("load-funcs")
+    mem_struct("funcs", p.funcs.len)
 }
 
 /// The non-null DW_TAG_subprogram entries, in section order. A read-only

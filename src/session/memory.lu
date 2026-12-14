@@ -1,0 +1,25 @@
+// What the session holds, phase by phase: with SNIFF_MEMORY_PHASES=1 in the environment, each phase of a
+// program's load and each command prints one line to standard error with the process's peak and current resident
+// memory (MEMPHASE), and the loader prints the count of each structure it keeps (MEMSTRUCT). Nothing is printed
+// otherwise. notes/sn10-memory.md reads them into its attribution table.
+
+use platform
+
+/// Whether the phase lines are asked for.
+fn mem_phases_on() -> bool {
+    let v = env_get("SNIFF_MEMORY_PHASES") else { "" }
+    v == "1"
+}
+
+/// One phase line: `MEMPHASE NAME peak_kib=N rss_kib=N`.
+fn mem_phase(name: str) {
+    if !mem_phases_on() { return }
+    let (peak, cur) = platform.mem_resident_kib()
+    eprint("MEMPHASE {name} peak_kib={peak} rss_kib={cur}")
+}
+
+/// One structure line: `MEMSTRUCT NAME count=N`, the length of a list the loader keeps (or of a section it reads).
+fn mem_struct(name: str, count: int) {
+    if !mem_phases_on() { return }
+    eprint("MEMSTRUCT {name} count={count}")
+}

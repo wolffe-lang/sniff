@@ -289,6 +289,7 @@ fn run_script(mut s: Session, path: str) -> int {
         n += 1
         s.lineno = n
         let err = exec_line(mut s, ln)
+        mem_phase("command-{n}")
         if err.len() > 0 {
             flush_out(mut s)
             eprint("{path}:{n}: Error in sourced command file:")
@@ -390,9 +391,11 @@ pub fn session_main(args: List[str]) -> int {
         eprint("usage: sniff -batch -x SCRIPT [-p PID] PROG [CORE] [--args ARGS...]")
         return 2
     }
+    mem_phase("start")
     var p = prog_failed("")
     if prog.len() > 0 {
         p = prog_load(prog)
+        mem_phase("loaded")
         if p.err.len() > 0 && p.data.len == 0 {
             eprint(p.err)
             return 1
@@ -404,6 +407,7 @@ pub fn session_main(args: List[str]) -> int {
     if core.len() > 0 {
         // gdb reads the core before the command file; a core it cannot read is an error, and the script runs on
         let why = core_load(mut s, core)
+        mem_phase("core-loaded")
         flush_out(mut s)
         if why.len() > 0 { eprint(why) }
     }
@@ -418,5 +422,6 @@ pub fn session_main(args: List[str]) -> int {
     if s.alive && s.attached { detach_process(mut s) }
     if s.alive { kill_process(mut s) }
     flush_out(mut s)
+    mem_phase("end")
     rc
 }
