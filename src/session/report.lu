@@ -163,12 +163,12 @@ fn collect_vars(s: Session, owner: int, pc: u64, tag: u64, mut out: List[int]) {
 }
 
 fn block_contains(s: Session, b: int, pc: u64) -> bool {
-    let lo = attr_at(s.prog, b, 17)
-    let hi = attr_at(s.prog, b, 18)
-    if lo < 0 || hi < 0 { return true }
+    let lo = attr_find(s.prog, b, 17)
+    let hi = attr_find(s.prog, b, 18)
+    if !lo.found || !hi.found { return true }
     let un = s.prog.info.entries[b].unit
-    let low = value_addr(s.prog, un, s.prog.info.attributes[lo].value)
-    let hv = copy s.prog.info.attributes[hi].value
+    let low = value_addr(s.prog, un, lo.value)
+    let hv = copy hi.value
     var high = low + hv.raw
     if hv.form == 1 || hv.form == 27 || hv.form >= 41 && hv.form <= 44 {
         high = value_addr(s.prog, un, hv)

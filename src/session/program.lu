@@ -210,9 +210,18 @@ fn prog_failed(why: str) -> Prog {
     }
 }
 
-/// Index of the attribute on entry, or -1.
-fn attr_at(p: Prog, e: int, attribute: u64) -> int {
-    readers.dwarf_info_find(p.info, e, attribute)
+/// The attribute on entry e, the first in declaration order: decoded from the section on demand (the session reads
+/// entries only, readers.dwarf_info_read_entries), or from the stored list of a tree that keeps one.
+fn attr_find(p: Prog, e: int, attribute: u64) -> readers.DwarfAttrHit {
+    if p.info.attributes.len > 0 {
+        let at = readers.dwarf_info_find(p.info, e, attribute)
+        if at >= 0 {
+            return readers.DwarfAttrHit { found: true, value: copy p.info.attributes[at].value }
+        }
+        // entry -1 is no entry: not found
+        return readers.dwarf_info_value(p.data, p.info, 0 - 1, attribute)
+    }
+    readers.dwarf_info_value(p.data, p.info, e, attribute)
 }
 
 fn is_string_form(form: u64) -> bool {
@@ -249,9 +258,9 @@ fn value_text(p: Prog, ui: int, value: readers.DwarfValue) -> str {
 
 /// A string attribute of entry e, or "" when absent.
 fn attr_text(p: Prog, ui: int, e: int, attribute: u64) -> str {
-    let at = attr_at(p, e, attribute)
-    if at < 0 { return "" }
-    value_text(p, ui, p.info.attributes[at].value)
+    let at = attr_find(p, e, attribute)
+    if !at.found { return "" }
+    value_text(p, ui, at.value)
 }
 
 /// An address-class value: addr, or addrx through .debug_addr.
@@ -273,17 +282,17 @@ fn value_addr(p: Prog, ui: int, value: readers.DwarfValue) -> u64 {
 
 /// A constant attribute (data forms), or the default when absent.
 fn attr_uint(p: Prog, e: int, attribute: u64, absent: u64) -> u64 {
-    let at = attr_at(p, e, attribute)
-    if at < 0 { return absent }
-    p.info.attributes[at].value.raw
+    let at = attr_find(p, e, attribute)
+    if !at.found { return absent }
+    at.value.raw
 }
 
 /// The entry an attribute of e refers to, or -1.
 fn attr_ref(p: Prog, e: int, attribute: u64) -> int {
-    let at = attr_at(p, e, attribute)
-    if at < 0 { return -1 }
+    let at = attr_find(p, e, attribute)
+    if !at.found { return -1 }
     var fuel: int = 1000
-    let t = readers.dwarf_info_target(p.info, e, p.info.attributes[at].value, mut fuel) else {
+    let t = readers.dwarf_info_target(p.info, e, at.value, mut fuel) else {
         return -1
     }
     t
@@ -342,18 +351,6 @@ pub fn line_file_shown(version: int, d: int, name: str, dir: str, comp_dir: str)
     join_path(where, name)
 }
 
-/// The index of a file by its shown name and the path it is read from, added once.
-fn intern_file(mut p: Prog, name: str, path: str) -> int {
-    var i: int = 0
-    while i < p.files.len {
-        if p.files[i] == name && p.file_paths[i] == path { return i }
-        i += 1
-    }
-    (mut p.files).push(name)
-    (mut p.file_paths).push(path)
-    p.files.len - 1
-}
-
 fn unit_bases(data: List[byte], p: Prog, ui: int, root: int) -> Unit {
     let header = copy p.info.units[ui].header
     var u = Unit {
@@ -371,13 +368,13 @@ fn unit_bases(data: List[byte], p: Prog, ui: int, root: int) -> Unit {
         files_first: 0,
         files_count: 0,
     }
-    let sb = attr_at(p, root, 114)
-    if sb >= 0 {
+    let sb = attr_find(p, root, 114)
+    if sb.found {
         var work = readers.cursor(0, 0, 10000000)
         let t = readers.dwarf_index_find(
             data,
             p.secs.str_offsets.span,
-            p.info.attributes[sb].value.raw,
+            sb.value.raw,
             readers.dwarf_index_str_offsets,
             header.offset_size,
             0,
@@ -386,8 +383,8 @@ fn unit_bases(data: List[byte], p: Prog, ui: int, root: int) -> Unit {
         u.str_table = t
         u.has_str_table = true
     }
-    let ab = attr_at(p, root, 115)
-    if ab >= 0 { u.addr_base = p.info.attributes[ab].value.raw; u.has_addr_base = true }
+    let ab = attr_find(p, root, 115)
+    if ab.found { u.addr_base = ab.value.raw; u.has_addr_base = true }
     u
 }
 
@@ -423,71 +420,75 @@ fn line_order(a: LineEnt, b: LineEnt) -> bool {
 pub fn sort_lines(mut lines: List[LineEnt]) {
     let n = lines.len
     if n < 2 { return }
-    var bounds: List[int] = [0]
-    var i: int = 1
-    while i < n {
-        if !line_order(lines[i - 1], lines[i]) { (mut bounds).push(i) }
-        i += 1
-    }
-    (mut bounds).push(n)
-    if bounds.len == 2 { return }
-    var a: List[int] = []
-    (mut a).reserve(n)
-    i = 0
-    while i < n { (mut a).push(i); i += 1 }
-    var b = copy a
-    while bounds.len > 2 {
-        var next: List[int] = [0]
-        var r: int = 0
-        while r + 1 < bounds.len {
-            let lo = bounds[r]
-            let mid = bounds[r + 1]
-            if r + 2 < bounds.len {
-                let hi = bounds[r + 2]
-                var x = lo
-                var y = mid
-                var k = lo
-                while x < mid && y < hi {
-                    // the right row first only when it orders strictly before the left one
-                    if line_order(lines[a[y]], lines[a[x]]) {
-                        b[k] = a[y]
-                        y += 1
-                    } else {
+    // the index lists and the sorted copy are scratch, freed with the block's region: kept, they were resident for
+    // the whole session (notes/sn10-memory.md)
+    region {
+        var bounds: List[int] = [0]
+        var i: int = 1
+        while i < n {
+            if !line_order(lines[i - 1], lines[i]) { (mut bounds).push(i) }
+            i += 1
+        }
+        (mut bounds).push(n)
+        if bounds.len == 2 { return }
+        var a: List[int] = []
+        (mut a).reserve(n)
+        i = 0
+        while i < n { (mut a).push(i); i += 1 }
+        var b = copy a
+        while bounds.len > 2 {
+            var next: List[int] = [0]
+            var r: int = 0
+            while r + 1 < bounds.len {
+                let lo = bounds[r]
+                let mid = bounds[r + 1]
+                if r + 2 < bounds.len {
+                    let hi = bounds[r + 2]
+                    var x = lo
+                    var y = mid
+                    var k = lo
+                    while x < mid && y < hi {
+                        // the right row first only when it orders strictly before the left one
+                        if line_order(lines[a[y]], lines[a[x]]) {
+                            b[k] = a[y]
+                            y += 1
+                        } else {
+                            b[k] = a[x]
+                            x += 1
+                        }
+                        k += 1
+                    }
+                    while x < mid {
                         b[k] = a[x]
                         x += 1
+                        k += 1
                     }
-                    k += 1
+                    while y < hi {
+                        b[k] = a[y]
+                        y += 1
+                        k += 1
+                    }
+                    (mut next).push(hi)
+                    r += 2
+                } else {
+                    var k = lo
+                    while k < mid { b[k] = a[k]; k += 1 }
+                    (mut next).push(mid)
+                    r += 1
                 }
-                while x < mid {
-                    b[k] = a[x]
-                    x += 1
-                    k += 1
-                }
-                while y < hi {
-                    b[k] = a[y]
-                    y += 1
-                    k += 1
-                }
-                (mut next).push(hi)
-                r += 2
-            } else {
-                var k = lo
-                while k < mid { b[k] = a[k]; k += 1 }
-                (mut next).push(mid)
-                r += 1
             }
+            let t = a
+            a = b
+            b = t
+            bounds = next
         }
-        let t = a
-        a = b
-        b = t
-        bounds = next
+        var out: List[LineEnt] = []
+        (mut out).reserve(n)
+        i = 0
+        while i < n { (mut out).push(copy lines[a[i]]); i += 1 }
+        i = 0
+        while i < n { lines[i] = copy out[i]; i += 1 }
     }
-    var out: List[LineEnt] = []
-    (mut out).reserve(n)
-    i = 0
-    while i < n { (mut out).push(copy lines[a[i]]); i += 1 }
-    i = 0
-    while i < n { lines[i] = copy out[i]; i += 1 }
 }
 
 /// Whether an ELF symbol (its st_info, value and section index, and whether that section holds code) names code
@@ -570,17 +571,23 @@ fn prog_load(path: str) -> Prog {
     }
     mem_phase("load-elf-symbols")
     mem_struct("elf-symbols", elf.symbols.len)
-    load_dwarf(mut p, data)
+    // the file's bytes move into the program: a copy stayed resident beside them (notes/sn10-memory.md)
+    p.data = data
+    load_dwarf(mut p)
     p
 }
 
-/// Read the DWARF sections of `data` (the executable for ELF, the dSYM's DWARF file for
+/// load_dwarf over a copy of `data`, for a Mach-O image that carries its own DWARF (its bytes are the image too).
+fn load_dwarf_copy(mut p: Prog, data: List[byte]) {
+    p.data = copy data
+    load_dwarf(mut p)
+}
+
+/// Read the DWARF sections of p.data (the executable for ELF, the dSYM's DWARF file for
 /// Mach-O) into p: units, line table and subprograms. A file without DWARF leaves has_info false.
 /// The DIE tree is moved into p, not copied: a copy duplicated every entry and attribute,
 /// over 100 MB of page-faulted memory on a large runtime's DWARF.
-fn load_dwarf(mut p: Prog, data: List[byte]) {
-    p.data = copy data
-    mem_phase("load-file-copy")
+fn load_dwarf(mut p: Prog) {
     var secs = readers.object_sections(p.data) else |err| { p.err = "sections: {err}"; return }
     readers.object_load(mut p.data, mut secs, "--session") else |err| {
         p.err = "sections: {err}"
@@ -591,7 +598,7 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
     mem_struct("debug-info-bytes", secs.info.span.length)
     mem_struct("debug-line-bytes", secs.line.span.length)
     if !secs.info.present || secs.info.span.length == 0 { return }
-    let info = readers.dwarf_info_read(
+    let info = readers.dwarf_info_read_entries(
         p.data,
         secs.info.span,
         secs.abbrev.span,
@@ -619,75 +626,93 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
             u.name = attr_text(p, ui, root, 3)
             u.comp_dir = attr_text(p, ui, root, 27)
             p.units[ui] = copy u
-            let sl = attr_at(p, root, 16)
-            if sl >= 0 {
-                let offset = p.info.attributes[sl].value.raw
-                if offset < secs.line.span.length as u64 {
-                    let start = secs.line.span.start + offset as int
-                    let span = readers.ByteSpan {
-                        start: start,
-                        length: secs.line.span.start + secs.line.span.length - start,
-                    }
-                    let table = readers.dwarf_line_read(
-                        p.data,
-                        span,
-                        u.address_size,
-                        secs.str.span,
-                        secs.line_str.span,
-                        100000000,
-                        1048576,
-                    ) else |err| {
-                        p.err = "line table: {err}"
-                        return
-                    }
-                    var r: int = 0
-                    var prev_line: u64 = 0
-                    var prev_file: u64 = 0
-                    var seq_open = false
-                    var has_nz = false
-                    var fmap: List[int] = []
-                    while r < table.rows.len {
-                        let row = copy table.rows[r]
-                        // each file of the table is named and interned once
-                        while fmap.len <= row.file as int { (mut fmap).push(0 - 1) }
-                        if fmap[row.file as int] < 0 {
-                            let (fname, fpath) = line_file_name(
-                                p.data,
-                                table,
-                                p.units[ui],
-                                row.file as int,
-                            )
-                            fmap[row.file as int] = intern_file(mut p, fname, fpath)
+            let sl = attr_find(p, root, 16)
+            // each unit's table is read in its own region: kept, the tables were resident for the whole session
+            // beside the rows taken from them (notes/sn10-memory.md); rows and names are copied out
+            if sl.found {
+                region {
+                    let offset = sl.value.raw
+                    if offset < secs.line.span.length as u64 {
+                        let start = secs.line.span.start + offset as int
+                        let span = readers.ByteSpan {
+                            start: start,
+                            length: secs.line.span.start + secs.line.span.length - start,
                         }
-                        let fi = fmap[row.file as int]
-                        // gdb records a row of the same line and file as the one before it
-                        // only when that line has never carried a discriminator
-                        var drop = false
-                        if row.end_sequence {
-                            seq_open = false
-                        } else {
-                            let changed = !seq_open || row.line != prev_line
-                            has_nz = if changed {
-                                row.discriminator != 0
-                            } else {
-                                has_nz || row.discriminator != 0
+                        let table = readers.dwarf_line_read(
+                            p.data,
+                            span,
+                            u.address_size,
+                            secs.str.span,
+                            secs.line_str.span,
+                            100000000,
+                            1048576,
+                        ) else |err| {
+                            p.err = copy "line table: {err}"
+                            return
+                        }
+                        var r: int = 0
+                        var prev_line: u64 = 0
+                        var prev_file: u64 = 0
+                        var seq_open = false
+                        var has_nz = false
+                        var fmap: List[int] = []
+                        while r < table.rows.len {
+                            let row = copy table.rows[r]
+                            // each file of the table is named and interned once
+                            while fmap.len <= row.file as int { (mut fmap).push(0 - 1) }
+                            if fmap[row.file as int] < 0 {
+                                let (fname, fpath) = line_file_name(
+                                    p.data,
+                                    table,
+                                    p.units[ui],
+                                    row.file as int,
+                                )
+                                var fi = 0 - 1
+                                var q: int = 0
+                                while q < p.files.len {
+                                    if p.files[q] == fname && p.file_paths[q] == fpath {
+                                        fi = q
+                                        break
+                                    }
+                                    q += 1
+                                }
+                                if fi < 0 {
+                                    (mut p.files).push(copy fname)
+                                    (mut p.file_paths).push(copy fpath)
+                                    fi = p.files.len - 1
+                                }
+                                fmap[row.file as int] = fi
                             }
-                            drop = seq_open && !changed && row.file == prev_file && has_nz
-                            prev_line = row.line
-                            prev_file = row.file
-                            seq_open = true
+                            let fi = fmap[row.file as int]
+                            // gdb records a row of the same line and file as the one before it
+                            // only when that line has never carried a discriminator
+                            var drop = false
+                            if row.end_sequence {
+                                seq_open = false
+                            } else {
+                                let changed = !seq_open || row.line != prev_line
+                                has_nz = if changed {
+                                    row.discriminator != 0
+                                } else {
+                                    has_nz || row.discriminator != 0
+                                }
+                                drop = seq_open && !changed && row.file == prev_file && has_nz
+                                prev_line = row.line
+                                prev_file = row.file
+                                seq_open = true
+                            }
+                            if drop { r += 1; continue }
+                            (mut p.lines).push(LineEnt {
+                                addr: row.address,
+                                file: fi,
+                                line: row.line as int,
+                                stmt: row.is_stmt,
+                                prologue_end: row.prologue_end,
+                                end_seq: row.end_sequence,
+                                ord: p.lines.len,
+                            })
+                            r += 1
                         }
-                        if drop { r += 1; continue }
-                        (mut p.lines).push(LineEnt {
-                            addr: row.address,
-                            file: fi,
-                            line: row.line as int,
-                            stmt: row.is_stmt,
-                            prologue_end: row.prologue_end,
-                            end_seq: row.end_sequence,
-                            ord: p.lines.len,
-                        })
-                        r += 1
                     }
                 }
             }
@@ -705,12 +730,12 @@ fn load_dwarf(mut p: Prog, data: List[byte]) {
         let e = subs[si]
         si += 1
         {
-            let lo = attr_at(p, e, 17)
-            let hi = attr_at(p, e, 18)
-            if lo >= 0 && hi >= 0 {
+            let lo = attr_find(p, e, 17)
+            let hi = attr_find(p, e, 18)
+            if lo.found && hi.found {
                 let un = p.info.entries[e].unit
-                let low = value_addr(p, un, p.info.attributes[lo].value)
-                let hv = copy p.info.attributes[hi].value
+                let low = value_addr(p, un, lo.value)
+                let hv = copy hi.value
                 var high = hv.raw
                 if hv.form != 1 && hv.form != 27 && !(hv.form >= 41 && hv.form <= 44) {
                     high = low + hv.raw
@@ -858,7 +883,7 @@ fn prog_load_macho(path: str, data: List[byte]) -> Prog {
     // the companion: Apple's bundle layout, Contents/Resources/DWARF/<binary-name>
     let companion = "{path}.dSYM/Contents/Resources/DWARF/{path_base_name(path)}"
     let dsym = fs_read_bytes(companion) else |err| {
-        if isecs.info.present && isecs.info.span.length > 0 { load_dwarf(mut p, data) }
+        if isecs.info.present && isecs.info.span.length > 0 { load_dwarf_copy(mut p, data) }
         return p
     }
     let dobj = readers.macho_read(dsym, 100000000) else |err| {
@@ -868,7 +893,8 @@ fn prog_load_macho(path: str, data: List[byte]) -> Prog {
         return prog_failed("{path}: {err} ({companion})")
     }
     p.dsym = companion
-    load_dwarf(mut p, dsym)
+    p.data = dsym
+    load_dwarf(mut p)
     p
 }
 

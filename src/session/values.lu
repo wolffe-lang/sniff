@@ -86,8 +86,8 @@ fn ty_size(p: Prog, t: int) -> int {
     let s = ty_strip(p, t)
     if s < 0 { return 1 }
     let tag = p.info.entries[s].tag
-    let bs = attr_at(p, s, 11)
-    if bs >= 0 { return p.info.attributes[bs].value.raw as int }
+    let bs = attr_find(p, s, 11)
+    if bs.found { return bs.value.raw as int }
     if tag == tag_pointer || is_reference_tag(tag) { return 8 }
     if tag == tag_array {
         let elem = ty_size(p, attr_ref(p, s, 73))
@@ -106,10 +106,10 @@ fn array_count(p: Prog, arr: int) -> int {
         if !p.info.entries[e].is_null &&
             p.info.entries[e].tag == tag_subrange &&
             p.info.entries[e].depth == p.info.entries[arr].depth + 1 {
-            let c = attr_at(p, e, 55)
-            if c >= 0 { return p.info.attributes[c].value.raw as int }
-            let u = attr_at(p, e, 47)
-            if u >= 0 { return (p.info.attributes[u].value.raw + 1) as int }
+            let c = attr_find(p, e, 55)
+            if c.found { return c.value.raw as int }
+            let u = attr_find(p, e, 47)
+            if u.found { return (u.value.raw + 1) as int }
             return 0
         }
         e += 1
@@ -388,8 +388,8 @@ fn format_bytes(p: Prog, s: Session, t: int, b: List[byte], top: bool) -> str {
         var e = st + 1
         while e < p.info.entries.len && p.info.entries[e].depth > p.info.entries[st].depth {
             if !p.info.entries[e].is_null && p.info.entries[e].tag == tag_enumerator {
-                let cv = attr_at(p, e, 28)
-                if cv >= 0 && p.info.attributes[cv].value.signed_value == v {
+                let cv = attr_find(p, e, 28)
+                if cv.found && cv.value.signed_value == v {
                     return attr_text(p, p.info.entries[e].unit, e, 3)
                 }
             }

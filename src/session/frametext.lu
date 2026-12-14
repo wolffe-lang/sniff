@@ -67,9 +67,9 @@ fn addr16(a: u64) -> str {
 /// Value of the variable (parameter or local) DIE in frame fr.
 fn var_val(s: Session, fr: Frame, die: int) -> Val {
     let ui = copy s.prog.info.entries[die].unit
-    let la = attr_at(s.prog, die, 2)
-    if la < 0 { return val_fail("<optimized out>") }
-    let lv = copy s.prog.info.attributes[la].value
+    let la = attr_find(s.prog, die, 2)
+    if !la.found { return val_fail("<optimized out>") }
+    let lv = copy la.value
     if lv.form != 24 && lv.form != 10 && lv.form != 9 && lv.form != 3 && lv.form != 4 {
         return val_fail("<unsupported location form>")
     }
@@ -78,8 +78,8 @@ fn var_val(s: Session, fr: Frame, die: int) -> Val {
     var has_fb = false
     if fr.func >= 0 {
         let fd = s.prog.funcs[fr.func].die
-        let fa = attr_at(s.prog, fd, 64)
-        if fa >= 0 {
+        let fa = attr_find(s.prog, fd, 64)
+        if fa.found {
             let fctx = EvalCtx {
                 regs: copy fr.regs,
                 frame_base: 0,
@@ -88,7 +88,7 @@ fn var_val(s: Session, fr: Frame, die: int) -> Val {
                 has_cfa: fr.cfa_ok,
                 base: s.base,
             }
-            let fl = expr_eval(s.prog.data, s.prog.info.attributes[fa].value.bytes, fctx, s)
+            let fl = expr_eval(s.prog.data, fa.value.bytes, fctx, s)
             if fl.kind == loc_register && fl.value < platform.arch_ncols() as u64 {
                 fb = fr.regs[fl.value as int]
                 has_fb = true

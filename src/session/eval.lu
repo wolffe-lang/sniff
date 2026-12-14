@@ -1221,9 +1221,9 @@ fn find_global(s: Session, name: str) -> Val {
             s.prog.info.entries[e].depth == 1 {
             let ui = s.prog.info.entries[e].unit
             if attr_text(s.prog, ui, e, 3) == name {
-                let la = attr_at(s.prog, e, 2)
-                if la >= 0 {
-                    let (found, a) = global_location(s, ui, s.prog.info.attributes[la].value.bytes)
+                let la = attr_find(s.prog, e, 2)
+                if la.found {
+                    let (found, a) = global_location(s, ui, la.value.bytes)
                     if found {
                         let at = a + s.base
                         let ty = attr_ref(s.prog, e, 73)

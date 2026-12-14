@@ -400,8 +400,8 @@ fn finish_frame(mut s: Session, level: int, quiet: bool, tty: bool) -> str {
     var has_ty = false
     if callee.func >= 0 {
         let fd = s.prog.funcs[callee.func].die
-        let ta = attr_at(s.prog, fd, 73)
-        if ta >= 0 { ty = attr_ref(s.prog, fd, 73); has_ty = true }
+        let ta = attr_find(s.prog, fd, 73)
+        if ta.found { ty = attr_ref(s.prog, fd, 73); has_ty = true }
     }
     if tty {
         emit_line(mut s, "Run till exit from #{level}  {frame_line(s, level, false)}")
