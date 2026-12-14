@@ -11,6 +11,7 @@ ones named in notes/sn02-the-linux-core.md.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import resource
 import subprocess
@@ -42,6 +43,77 @@ ROWS = [
 ]
 
 
+# Memory rows (Linux, against the pinned gdb): the same script under both debuggers, interleaved, each run's peak
+# resident memory read for that child alone (wait4's rusage, ru_maxrss in KiB), never the running maximum over every
+# child. The row's figure is the median of the runs for each tool and their ratio sniff/gdb; it fails above
+# MEM_LIMIT. The floor is the same reading of /bin/true, the measuring parent's own share of a child's peak
+# (ru_maxrss survives exec), printed beside every row. A row whose script needs a core takes one gdb writes of the
+# program stopped at helper. The limit is held by tests/test_memory_gate.py (notes/sn10-memory.md).
+MEM_LIMIT = 2.0
+MEM_ROWS = [
+    # name, program, script, on a core
+    ('startup-wolf-large-dwarf', 'wolf/scalars/wolf-debug/prog', ['break helper', 'run'], False),
+    ('core-wolf-large-dwarf', 'wolf/scalars/wolf-debug/prog', ['bt'], True),
+]
+
+
+def peak_of(argv, cwd=None, env=None):
+    """The child's own peak resident memory in KiB and its exit status."""
+    with open(os.devnull, 'wb') as null:
+        p = subprocess.Popen(argv, cwd=cwd or CWD, env=env or ENV, stdin=subprocess.DEVNULL, stdout=null, stderr=null)
+        _, status, usage = os.wait4(p.pid, 0)
+        p.returncode = os.waitstatus_to_exitcode(status)
+    return usage.ru_maxrss, p.returncode
+
+
+def median(xs):
+    ys = sorted(xs)
+    n = len(ys)
+    return ys[n // 2] if n % 2 else (ys[n // 2 - 1] + ys[n // 2]) / 2
+
+
+def memory_rows(a, gdb_base, record):
+    """The memory rows; returns how many failed."""
+    floor, _ = peak_of(['/bin/true'])
+    bad = 0
+    core = Path(a.work) / 'perf-memory.core'
+    for name, prog, lines, on_core in MEM_ROWS:
+        program = str(Path(a.fixtures) / prog)
+        script = Path(a.work) / ('perf-memory-' + name + '.cmd')
+        script.write_text('\n'.join(lines) + '\n')
+        extra = []
+        if on_core:
+            if not core.exists():
+                subprocess.run(gdb_base + ['-ex', 'break helper', '-ex', 'run', '-ex', 'generate-core-file ' + str(core),
+                                           program], cwd=CWD, env=ENV, capture_output=True, timeout=300)
+            if not core.exists():
+                print('FAIL memory %s no core written by gdb' % name)
+                bad += 1
+                continue
+            extra = [str(core)]
+        cmds = {'gdb': gdb_base + ['-x', str(script), program] + extra,
+                'sniff': [a.sniff, '-batch', '-x', str(script), program] + extra}
+        peaks = {'gdb': [], 'sniff': []}
+        codes = {'gdb': set(), 'sniff': set()}
+        for _ in range(a.runs):
+            for tool in ('gdb', 'sniff'):
+                kib, rc = peak_of(cmds[tool])
+                peaks[tool].append(kib)
+                codes[tool].add(rc)
+        g, s = median(peaks['gdb']), median(peaks['sniff'])
+        ratio = s / g if g > 0 else float('inf')
+        status = 'PASS' if ratio <= MEM_LIMIT else 'FAIL'
+        if status == 'FAIL':
+            bad += 1
+        print('%s memory %s oracle_median_kib=%d sniff_median_kib=%d oracle_min_kib=%d sniff_min_kib=%d ratio=%.2f '
+              'limit<=%.2f runs=%d floor_kib=%d exits=%s/%s' %
+              (status, name, g, s, min(peaks['gdb']), min(peaks['sniff']), ratio, MEM_LIMIT, a.runs, floor,
+               ','.join(map(str, sorted(codes['gdb']))), ','.join(map(str, sorted(codes['sniff'])))))
+        record.append({'row': 'memory ' + name, 'gdb_kib': peaks['gdb'], 'sniff_kib': peaks['sniff'], 'ratio': ratio,
+                       'limit': MEM_LIMIT, 'floor_kib': floor})
+    return bad
+
+
 def cpu_of(argv, work):
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
     p = subprocess.run(argv, cwd=CWD, env=ENV, capture_output=True, text=True, timeout=300)
@@ -59,6 +131,7 @@ def main():
     p.add_argument('--runs', type=int, default=9)
     p.add_argument('--work', default='/work/target/s2')
     p.add_argument('--out', type=Path)
+    p.add_argument('--memory-only', action='store_true', help='Linux: the memory rows alone')
     a = p.parse_args()
     global CWD
     CWD = a.cwd
@@ -68,6 +141,8 @@ def main():
     bad = 0
     record = []
     rows = [(n, p_, l, None, m) for n, p_, l, m in ROWS] if not a.lldb else MAC_ROWS
+    if a.memory_only:
+        rows = []
     for name, prog, lines, lldb_lines, margin in rows:
         script = Path(a.work) / ('perf-' + name + '.cmd')
         script.write_text('\n'.join(lines) + '\n')
@@ -100,6 +175,9 @@ def main():
         print('%s perf %s oracle_min=%.3fs sniff_min=%.3fs ratio=%.2f margin<=%.2f runs=%d%s' %
               (status, name, g, s, ratio, margin, a.runs, why))
         record.append({'row': name, 'gdb': times['gdb'], 'sniff': times['sniff'], 'ratio': ratio, 'margin': margin})
+    if not a.lldb:
+        bad += memory_rows(a, [a.gdb, '-nx', '-q', '-batch', '-iex', 'set confirm off', '-iex', 'set pagination off'],
+                           record)
     if a.out:
         a.out.write_text(json.dumps(record, indent=1) + '\n')
     return 1 if bad else 0
