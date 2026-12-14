@@ -1469,3 +1469,28 @@ pub fn target_current_thread(t: Target) -> int {
         st[st_thread] as int
     }
 }
+
+#[cfg(target = "aarch64-apple-darwin")]
+extern "c" fn getrusage(who: i32, usage: u64) -> i32
+
+#[cfg(target = "aarch64-apple-darwin")]
+extern "c" fn proc_pid_rusage(pid: i32, flavor: i32, buffer: u64) -> i32
+
+#[cfg(target = "aarch64-apple-darwin")]
+extern "c" fn getpid() -> i32
+
+/// The process's own peak and current resident memory in KiB: getrusage(2)'s ru_maxrss (bytes on macOS) and
+/// proc_pid_rusage's ri_resident_size (sys/resource.h, RUSAGE_INFO_V0); 0 where unread.
+#[cfg(target = "aarch64-apple-darwin")]
+pub fn mem_resident_kib() -> (int, int) {
+    unsafe {
+        // # Safety: struct rusage is 144 bytes (ru_maxrss at byte 32); rusage_info_v0 is 96 (ri_resident_size at 64).
+        let ru = c.calloc(18, 8) as *u64
+        let ri = c.calloc(12, 8) as *u64
+        var peak = 0
+        var cur = 0
+        if getrusage(0, ru as u64) == 0 { peak = ru[4] as int / 1024 }
+        if proc_pid_rusage(getpid(), 0, ri as u64) == 0 { cur = ri[8] as int / 1024 }
+        (peak, cur)
+    }
+}
