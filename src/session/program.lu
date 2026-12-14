@@ -617,7 +617,7 @@ fn load_dwarf(mut p: Prog) {
     mem_struct("debug-info-bytes", secs.info.span.length)
     mem_struct("debug-line-bytes", secs.line.span.length)
     if !secs.info.present || secs.info.span.length == 0 { return }
-    let info = readers.dwarf_info_read_entries(
+    let info = readers.dwarf_info_read(
         p.data,
         secs.info.span,
         secs.abbrev.span,
