@@ -147,27 +147,26 @@ def smp_environment(env, row):
     return dict(env, PAX_SMP=str(smp_count(row)))
 
 
-def smp_record(pax, kernel, image, prediction):
-    """Derive the condition from the pinned producer's declarations, never from a row literal."""
+def smp_record(pax, kernel, image, binding, census):
+    """Hold the current fixture and source bytes; derive the AP condition from the source."""
     import hashlib
     try:
-        evidence = prediction['input_evidence']
-        source = Path(pax) / 'kernel/smp/smp.lu'
-        for path, want in ((Path(kernel), evidence['kernel']['sha256']),
-                           (Path(image), evidence['image']['sha256']),
-                           (source, evidence['smp_source_sha256'])):
-            if hashlib.sha256(path.read_bytes()).hexdigest() != want:
-                raise ValueError('input digest differs: ' + path.name)
-        text = source.read_text()
+        for key, path in (('kernel', Path(kernel)), ('image', Path(image))):
+            if path.stat().st_size != binding[key]['size'] or hashlib.sha256(path.read_bytes()).hexdigest() != binding[key]['sha256']:
+                raise ValueError('input digest or size differs: ' + key)
+        for name in ('kernel/kmain_console.lu', 'kernel/smp/smp.lu'):
+            if hashlib.sha256((Path(pax) / name).read_bytes()).hexdigest() != binding['source_sha256'][name]:
+                raise ValueError('input digest differs: ' + name)
+        text = (Path(pax) / 'kernel/smp/smp.lu').read_text()
         values = {}
         for name in ('CPUS', 'SPAN'):
             found = re.findall(r'^pub const ' + name + r': u64 = (0x[0-9a-fA-F_]+|[0-9_]+);?$', text, re.M)
             if len(found) != 1:
                 raise ValueError('input declaration missing or ambiguous: ' + name)
             values[name] = int(found[0].replace('_', ''), 0)
-            if values[name] != int(prediction['oracle_census'][name.lower()], 0):
+            if values[name] != int(census[name.lower()], 0):
                 raise ValueError('input constant moved: ' + name)
-        index = prediction['oracle_census']['cpu_index']
+        index = census['cpu_index']
         if type(index) is not int or index != 1:
             raise ValueError('input CPU index must be 1')
         record = values['CPUS'] + values['SPAN'] * index
@@ -628,8 +627,9 @@ def run_row(a, row, sess, out):
             raise ValueError('input capture boots must be 2 or 5')
         record = None
         if row.get('input') == 's8b':
-            prediction = json.loads((ROOT / 'tests/s8b-prediction.json').read_text())
-            record = smp_record(a.pax, a.kernel, a.image, prediction)
+            binding = json.loads((ROOT / 'tests/s8b-inputs.json').read_text())
+            census = json.loads((ROOT / 'tests/s8b-prediction.json').read_text())['oracle_census']
+            record = smp_record(a.pax, a.kernel, a.image, binding, census)
         script_lines(row, 0, ap_record=record)
     except (ValueError, OSError) as e:
         return None, 'fault: input ' + str(e)
