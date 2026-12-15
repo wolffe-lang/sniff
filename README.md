@@ -131,11 +131,20 @@ Only the path header line changes; readelf's separate legacy rule changes only
 section titles. The matrix preserves deliberately failing changed-byte,
 wrong-program and overbroad-mapping controls beside its evidence.
 
-The SMP kernel input is separate from the original one-processor fixture. Build the exact PAX commit and artifacts
-recorded in `tests/s8b-prediction.json`, then run the pinned image's GDB and QEMU with:
+The SMP kernel is separate from the one-processor fixture. Use the PAX revision and `/pax` build in
+[`tests/s8b-inputs.json`](tests/s8b-inputs.json); `tests/s8b-prediction.json` records the original inputs.
+Stage the current binary pair and commit from a checkout at any path:
 
 ```sh
-bash tools/gate-remote-smp PAXTREE KERNEL.elf IMAGE.iso QEMU SNIFF OUTDIR
+bash tools/gate-remote-smp stage PAX_CHECKOUT KERNEL.elf IMAGE.iso STAGE
+```
+
+The stage leaves the checkout and input files alone. It dates the archived sources and the staged kernel at the
+commit time so GDB does not reject newer sources. In the pinned Linux oracle image, mount `STAGE/pax` at `/pax`
+and `STAGE` at `/smp` (both read-only), with the repository at `/work`, writable output, and `/dev/kvm` available:
+
+```sh
+bash tools/gate-remote-smp /pax /smp/kernel.elf /smp/image.iso QEMU SNIFF OUTDIR
 ```
 
 The six judged rows preserve each accelerator's literal processor IDs, state text, registers and frames. The AP
