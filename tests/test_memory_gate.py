@@ -43,6 +43,39 @@ class MemoryGate(unittest.TestCase):
         self.assertEqual(perf.median([5, 1, 3]), 3)
         self.assertEqual(perf.median([4, 1, 3, 2]), 2.5)
 
+    def test_wait_keeps_child_cpu_and_rss_together(self):
+        cmd = [sys.executable, '-I', '-c', 'sum(i*i for i in range(2000000)); print("finished")']
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as d:
+            sample, text = perf.child_take(cmd, str(ROOT), dict(os.environ), d)
+        self.assertEqual(sample['exit'], 0)
+        self.assertGreater(sample['rss_kib'], 0)
+        self.assertGreater(sample['user_us'] + sample['system_us'], 0)
+        self.assertEqual(text, 'finished\n')
+
+    def sample_row(self):
+        return {'row': 'memory startup-wolf-large-dwarf', 'runs': 1,
+                'samples': {tool: [{'exit': 0, 'rss_kib': rss, 'user_us': 20000, 'system_us': 10000,
+                                    'facts': [['stop', 'helper', 'a=3,b=4', 'scalars/main.lu', 2]]}]
+                            for tool, rss in [('gdb', 56000), ('sniff', 80000)]}}
+
+    def test_missing_child_cpu_refuses_the_pair_by_name(self):
+        row = self.sample_row()
+        self.assertEqual(perf.check_pairs(row), [])
+        del row['samples']['sniff'][0]['user_us']
+        self.assertEqual(perf.check_pairs(row), ['sniff sample 1: missing user_us'])
+
+    def test_transcript_mismatch_is_an_independent_refusal(self):
+        row = self.sample_row()
+        row['samples']['sniff'][0]['facts'][0][-1] = 3
+        self.assertEqual(perf.check_pairs(row), ['sniff sample 1: transcript facts differ from gdb sample 1'])
+
+    def test_stop_facts_do_not_erase_the_source_location(self):
+        text = ('Breakpoint 1 at 0x100: file /work/fixtures/wolf/scalars/main.lu, line 2.\n'
+                'Breakpoint 1, 0x100 in helper (a=3, b=4) at /work/fixtures/wolf/scalars/main.lu:2\n')
+        self.assertEqual(perf.memory_facts(text, False), [['stop', 'helper', 'a=3,b=4', 'scalars/main.lu', 2]])
+        with self.assertRaisesRegex(ValueError, 'helper stop'):
+            perf.memory_facts(text.splitlines()[0], False)
+
 
 if __name__ == '__main__':
     unittest.main()
