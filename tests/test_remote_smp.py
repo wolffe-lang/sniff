@@ -53,22 +53,23 @@ class ProcessorInputs(unittest.TestCase):
             kernel.write_bytes(b'kernel')
             image.write_bytes(b'image')
             sha = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
-            prediction = {
-                'input_evidence': {'kernel': {'sha256': sha(kernel)}, 'image': {'sha256': sha(image)},
-                                   'smp_source_sha256': sha(source)},
-                'oracle_census': {'cpus': '0xffffd08000000000', 'span': '0x40000', 'cpu_index': 1}}
-            self.assertEqual(remote.smp_record(p, kernel, image, prediction), -52226802057216)
-            for changed in (kernel, image, source):
+            console = p / 'kernel/kmain_console.lu'
+            console.write_text('literal source line\n')
+            binding = {'kernel': {'size': 6, 'sha256': sha(kernel)}, 'image': {'size': 5, 'sha256': sha(image)},
+                       'source_sha256': {'kernel/smp/smp.lu': sha(source), 'kernel/kmain_console.lu': sha(console)}}
+            census = {'cpus': '0xffffd08000000000', 'span': '0x40000', 'cpu_index': 1}
+            self.assertEqual(remote.smp_record(p, kernel, image, binding, census), -52226802057216)
+            for changed in (kernel, image, source, console):
                 old = changed.read_bytes()
                 changed.write_bytes(old + b'changed')
                 with self.subTest(changed=changed.name), self.assertRaisesRegex(ValueError, 'input'):
-                    remote.smp_record(p, kernel, image, prediction)
+                    remote.smp_record(p, kernel, image, binding, census)
                 changed.write_bytes(old)
             # Even a new source digest must not silently move the record from the declared constants.
             source.write_text(text.replace('0x40000', '0x80000'))
-            prediction['input_evidence']['smp_source_sha256'] = sha(source)
+            binding['source_sha256']['kernel/smp/smp.lu'] = sha(source)
             with self.assertRaisesRegex(ValueError, 'input'):
-                remote.smp_record(p, kernel, image, prediction)
+                remote.smp_record(p, kernel, image, binding, census)
 
     def test_stage_two_checkout_roots_from_the_commit_without_touching_either(self):
         temp_root = Path(os.environ.get('TMPDIR', ROOT / 'target/test-tmp'))
