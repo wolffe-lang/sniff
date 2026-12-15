@@ -41,7 +41,7 @@ def stage(pax, kernel, image, out, binding):
         with tempfile.TemporaryFile(dir=tmp) as archive:
             subprocess.run(git + ['archive', '--format=tar', commit], stdout=archive, check=True, timeout=120)
             archive.seek(0)
-            subprocess.run(['tar', '-xf', '-', '-C', str(sources)], stdin=archive, check=True, timeout=120)
+            subprocess.run(['tar', '-xmf', '-', '-C', str(sources)], stdin=archive, check=True, timeout=120)
         staging.rename(out)
 
 
