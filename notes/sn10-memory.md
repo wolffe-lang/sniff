@@ -69,6 +69,14 @@ share of a child's peak (`ru_maxrss` survives exec) is printed beside each row a
 `/bin/true`. `tests/test_memory_gate.py` holds the limit at 2.0, the two rows' programs and scripts, and the
 measurement itself (a child's peak is its own, not the largest child's so far).
 
+A paired measurement also records each wait's user and system microseconds and the debugger's exit and stop or
+backtrace facts. A missing CPU field, failed child, or different transcript invalidates the pair before it can
+produce a ratio. CPU is reported separately; it is not a new limit on these two memory rows. A standalone Linux
+record can use `--memory-only --core CORE --wait4 CHILD-USAGE --runs 31 --warmups 2 --out RECORD`, with the same
+core and program for both debuggers. `tools/child-usage.c` is the small optional wait parent; `--memory-aa` uses
+the pinned gdb in both slots to check the measuring floor and drift. `--check-memory-record RECORD --runs 31`
+checks an existing paired record without running either debugger.
+
 ## What is left
 
 - The DIE entries are 72 bytes each (38,858 KiB here); a narrower entry (offsets, units, parents and depths as 32-bit
