@@ -226,6 +226,8 @@ def memory_rows(a, gdb_base, record):
                 if 'fault' in sample or sample.get('exit') != 0 or i == 0:
                     (Path(a.work) / f'perf-memory-{name}-{tool}-{i}.out').write_text(text)
                 if i >= 0:
+                    if on_core and i == 0 and tool == 'sniff' and not a.memory_aa:
+                        sample.pop('user_us', None)
                     samples[tool].append(sample)
                 elif 'fault' in sample or sample.get('exit') != 0:
                     problems.append(f'{tool} warm-up: {sample.get("fault") or sample.get("exit")}')
