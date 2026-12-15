@@ -108,6 +108,8 @@ def memory_facts(text, on_core):
             raise ValueError('expected one helper stop from run')
         fn, args, file, line = stops[0]
         return [['stop', fn, re.sub(r'\s+', '', args), *loc(file, line)]]
+    if 'core file may not match specified executable' in text:
+        raise ValueError('core and executable do not match')
     frames = []
     for m in FRAME.finditer(text):
         num, fn, args, file, line, obj = m.groups()
@@ -174,7 +176,7 @@ def rss_values(row):
 
 def memory_rows(a, gdb_base, record):
     """Compare child RSS and record CPU on the same waits; returns the number of refused rows."""
-    env = dict(ENV, SHELL='/bin/sh', DEBUGINFOD_URLS='', TMPDIR=a.work)
+    env = dict(ENV, HOME=os.environ.get('HOME', ENV['HOME']), SHELL='/bin/sh', DEBUGINFOD_URLS='', TMPDIR=a.work)
     true = '/bin/true' if Path('/bin/true').exists() else '/usr/bin/true'
     floor, _ = child_take([true], CWD, env, a.work, a.wait4)
     if floor['exit'] != 0:
