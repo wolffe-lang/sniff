@@ -1,0 +1,25 @@
+{
+  "pax_commit": "c316d799115a26d4faf477645886b0978f67dcae",
+  "comp_dir": "/pax/kernel",
+  "source_date_epoch": 1795753383,
+  "kernel": {"size": 4054648, "sha256": "39503846c6603d9356910455ccaa16cb8e54ed0c200c264cdbeaf4768542b256"},
+  "image": {"size": 8374272, "sha256": "4318bd3a5c09971c5507babed8b4d39d6677f5e79bc6b7042448f7d697be53b9"},
+  "source_sha256": {
+    "kernel/kmain_console.lu": "9781050ea27bb17cf1dce6e5375b6e69555d214c7fb9512316eb257b100593ec",
+    "kernel/smp/smp.lu": "5492c14503a3078de8ef17e21e7559e2fdf02deb847b18fe34e1b55c8a1b0c55"
+  },
+  "build": {
+    "recipe": "Pinned PAX native console build at /pax with the commit epoch. Build kmain_console.lu, build ask with GCC -save-temps=obj, pack /bin/ask tty in the initramfs, then run mkimage with limine-initramfs-quiet.conf and the executable kernel.",
+    "duplicate_builds": 2,
+    "rebuild_log_sha256": "29a2f54b8d66d252cada68614b8dfe5092617b0d3964b57cc4148354fd69e5a3",
+    "wolf_compile_units": 85,
+    "allocated_program_sha256": "0d416652b5280e3eac9e18213ea8eea553da2ffc638437d80f3456a9fc61847e",
+    "oracle_image_id": "41e52d5f8573bbef886a08aaffc2f11f8b41b64471a88be3cbbb93e744c7c57c",
+    "wolf_archive_sha256": "4cc4045bbbb605c07835bc4f32685953c784eeef4cd3139a48b457dfc90dad1a",
+    "limine_archive_sha256": "5cdebc518daa3af30b22c2322ba0dba2e0e2046fa8b087b9e13071b8dbcdcff4",
+    "clang_sha256": "8ef402d453d1ba4902e4ee0f0f847f6cfa01400c95aa43c24e97818b9c0e3f45",
+    "gcc_sha256": "1b99826121ae6682a634e5efe09bd3e3df58ce58e0b28f849114ab5b89139c26",
+    "lld_sha256": "7ad9a0e8fe6d0e79b71172d731e33872c0274e49fceb7b516d774876d5a58ade",
+    "xorriso_sha256": "c66a5be11a674e97ed8983af520eae8fad900b47d104c92bc63e5cf254391922"
+  }
+}
