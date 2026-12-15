@@ -1,5 +1,5 @@
 {
-  "about": "Four-CPU remote sessions over the recorded SMP kernel. Every row fixes its CPU count; input s8b binds the kernel, image and source declarations to s8b-prediction.json. The AP condition is derived from that source. CPU identity, registers and frames are compared literally. The reconnect row runs at reset because another processor's incidental start-up frame is not a debugger discrepancy.",
+  "about": "Four-CPU remote sessions over the pinned SMP kernel. Every row fixes its CPU count; s8b-inputs.json binds the kernel, image and source files. The AP condition is derived from that source. CPU identity, registers and frames are compared literally. The reconnect row runs at reset because another processor's incidental start-up frame is not a debugger discrepancy.",
   "rows": [
     {"name": "remote-smp1-threads", "smp": 1, "input": "s8b", "golden_by_accel": true, "script": ["target remote 127.0.0.1:@PORT@", "info threads", "kill"]},
     {"name": "remote-smp4-threads", "smp": 4, "input": "s8b", "golden_by_accel": true, "script": ["target remote 127.0.0.1:@PORT@", "info threads", "kill"]},
