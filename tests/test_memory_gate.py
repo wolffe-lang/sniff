@@ -2,8 +2,12 @@
 """tools/session-perf.py's memory rows: the limit they hold, the rows they run, and the measurement itself on
 stand-in programs (no debugger needed). notes/sn10-memory.md derives the limit."""
 import importlib.util
+import io
 import os
+from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -75,6 +79,37 @@ class MemoryGate(unittest.TestCase):
         self.assertEqual(perf.memory_facts(text, False), [['stop', 'helper', 'a=3,b=4', 'scalars/main.lu', 2]])
         with self.assertRaisesRegex(ValueError, 'helper stop'):
             perf.memory_facts(text.splitlines()[0], False)
+
+    def test_running_a_mismatched_pair_is_red_even_when_both_children_exit_zero(self):
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as d:
+            root = Path(d)
+            prog = root / 'wolf/scalars/wolf-debug/prog'
+            prog.parent.mkdir(parents=True)
+            prog.write_bytes(b'standin program')
+            (root / 'perf-memory.core').write_bytes(b'standin core')
+            for tool, line in [('gdb', 2), ('sniff', 3)]:
+                script = root / tool
+                script.write_text('#!/bin/sh\ncat <<EOF\n'
+                                  f'Breakpoint 1, helper (a=3, b=4) at /work/fixtures/wolf/scalars/main.lu:{line}\n'
+                                  '#0  helper (a=3, b=4) at /work/fixtures/wolf/scalars/main.lu:2\n'
+                                  '#1  0x123 in main () at /work/fixtures/wolf/scalars/main.lu:9\nEOF\n')
+                script.chmod(0o700)
+            args = SimpleNamespace(work=d, fixtures=d, sniff=str(root / 'sniff'), runs=1, warmups=0, core=None,
+                                   wait4=None, memory_aa=False)
+            record = []
+            base_peak = perf.peak_of
+
+            def portable_peak(argv):
+                if argv == ['/bin/true'] and not Path(argv[0]).exists():
+                    argv = ['/usr/bin/true']
+                return base_peak(argv)
+
+            with patch.object(perf, 'CWD', d), patch.object(perf, 'peak_of', portable_peak), redirect_stdout(output):
+                bad = perf.memory_rows(args, [str(root / 'gdb')], record)
+        self.assertEqual(bad, 1, output.getvalue())
+        self.assertIn('FAIL memory startup-wolf-large-dwarf: sniff sample 1: transcript facts differ', output.getvalue())
+        self.assertIn('PASS memory core-wolf-large-dwarf', output.getvalue())
 
 
 if __name__ == '__main__':
