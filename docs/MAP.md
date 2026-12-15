@@ -436,8 +436,10 @@ Only the thread table adds `qThreadExtraInfo`; current-thread and switching line
 
 `tests/remote-smp-rows.json` and `tools/gate-remote-smp` hold enumeration, selection and invalid selection, a
 conditional stop on a secondary processor, that processor's instruction step, and reconnect at reset to GDB under
-KVM and TCG. The kernel/image and the source declarations are digest-bound in `tests/s8b-prediction.json`. The
-condition derives CPU index 1's record from PAX's own `CPUS + SPAN`, with changed inputs refused as input faults.
+KVM and TCG. The current kernel/image and the two source files used at the stops are digest-bound in
+`tests/s8b-inputs.json`; the original binding remains in `tests/s8b-prediction.json`. The staged commit mounts at
+`/pax`, the kernel's compilation root, and staging dates the source files and kernel copy at the commit time.
+The condition derives CPU index 1's record from PAX's own `CPUS + SPAN`, with changed inputs refused as input faults.
 The stop, step and reset reconnect goldens each require five agreeing boots per accelerator. Each accelerator keeps
 its own literal golden: KVM reports reset APs as running, TCG as halted. No processor identity or frame is normalized.
 
