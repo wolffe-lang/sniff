@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 # The digest-bound SMP kernel rows: six judged sessions and one explicitly unjudged observation.
-# tools/gate-remote-smp PAXTREE KERNEL.elf IMAGE.iso QEMU SNIFF OUTDIR
+# tools/gate-remote-smp stage PAX-CHECKOUT KERNEL.elf IMAGE.iso STAGE
+# tools/gate-remote-smp /pax STAGED-KERNEL.elf STAGED-IMAGE.iso QEMU SNIFF OUTDIR
 set -uo pipefail
-[ "$#" = 6 ] || { printf 'usage: gate-remote-smp PAXTREE KERNEL IMAGE QEMU SNIFF OUTDIR\n'; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd)
+if [ "${1:-}" = stage ]; then
+    shift
+    exec python3 -I "$root/tools/stage-remote-smp.py" "$@"
+fi
+[ "$#" = 6 ] || { printf 'usage: gate-remote-smp {stage PAX-CHECKOUT KERNEL IMAGE STAGE | /pax KERNEL IMAGE QEMU SNIFF OUTDIR}\n'; exit 2; }
 pax=$1 kernel=$2 image=$3 qemu=$4 sniff=$5 out=$6
+if [ "$pax" != /pax ] || [ ! -d /pax/kernel ]; then
+    echo 'FAIL remote-smp-source-root: stage the PAX tree and mount the staged pax directory at /pax'
+    exit 1
+fi
 mkdir -p "$out"
 rc=0
 source "$root/tools/gate-remote"
