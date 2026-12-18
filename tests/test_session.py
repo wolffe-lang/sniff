@@ -402,6 +402,23 @@ class MacStepPC(unittest.TestCase):
         self.assertEqual(result, (1, int(expected != 'PASS')), log.getvalue())
         self.assertIn(expected, log.getvalue())
 
+    def test_live_step_schedule_and_control(self):
+        spec = importlib.util.spec_from_file_location('live_arm', ROOT / 'tools/check-arm-step.py')
+        live = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(live)
+        self.assertEqual(list(live.schedule(False)), [(i, 'fix') for i in range(1, 321)])
+        self.assertEqual(sorted(live.schedule(True)),
+                         [(i, arm) for i in range(1, 321) for arm in ('fix', 'plant', 'stock')])
+        row = next(r for r in smac.load()['rows'] if r['name'] == live.ROW)
+        golden = (smac.LINUX_GOLD / (live.ROW + '.out')).read_text()
+        self.assertEqual(live.judge(self.sample(), row, golden), (20, ''))
+        repeated = self.sample().replace('394', '390').replace('count+20', 'count+16')
+        self.assertEqual(live.judge(repeated, row, golden)[0], 16)
+        with self.assertRaises(ValueError):
+            live.judge(repeated.replace('limit=5', 'limit=0'), row, golden)
+        with self.assertRaises(ValueError):
+            live.judge(self.sample().replace('394 ', '390 ', 1), row, golden)
+
     def test_relocated_complete_step(self):
         self.check_output(self.sample(0x10000ab00), 'PASS')
 
