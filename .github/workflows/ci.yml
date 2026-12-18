@@ -73,6 +73,10 @@ jobs:
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
+      - name: Test staging with Git on the host
+        run: |
+          python3 -I tests/test_stage_remote_smp.py -v
+          echo 'PASS tests/test_stage_remote_smp.py'
       # The oracle image from a cache keyed on its pins (tools/oracle-image-key). A hit is loaded and used as it is,
       # a miss is built as before, and either way in-container diffs the image against its pins before the gate. Only
       # a run on trunk saves under trunk's entry, once those diffs pass; a pull request's run reads it and saves

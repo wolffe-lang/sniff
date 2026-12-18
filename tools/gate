@@ -41,6 +41,13 @@ step pax-rows-inventory python3 -I tools/session.py --set pax verify
 step pax-harness-unit python3 -I tools/session-pax.py selftest
 step remote-harness-unit python3 -I tools/session-remote.py selftest
 step remote-smp-harness-unit python3 -I tests/test_remote_smp.py
+step compression-rules-unit python3 -I tests/test_compression_rules.py -v
+printf 'PASS tests/test_compression_rules.py\n'
+# Git is not in the pinned Linux image. Its host runs this test before starting the image.
+if [ "$mode" != linux ]; then
+  step stage-remote-smp-unit python3 -I tests/test_stage_remote_smp.py -v
+  printf 'PASS tests/test_stage_remote_smp.py\n'
+fi
 # S9: the DAP rows' scripted client, against its stand-in adapter (no debugger needed)
 step dap-harness-unit python3 -I tests/test_session_dap.py
 step dap-harness-selftest python3 -I tools/session-dap.py selftest
