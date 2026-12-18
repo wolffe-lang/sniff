@@ -276,8 +276,7 @@ fn step_lines(mut s: Session, over: bool, until_mode: bool) -> str {
                 has_lines = cs.ok
             }
             if !over && has_lines {
-                let target = skip_prologue(s.prog, s.prog.funcs[cf].low, s.prog.funcs[cf].high) +
-                    s.base
+                let target = skip_prologue(s.prog, s.prog.funcs[cf].low) + s.base
                 if target != pc {
                     if run_to(mut s, target, 0) { return "" }
                 }

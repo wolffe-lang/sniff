@@ -120,17 +120,14 @@ fn default_file(s: Session) -> int {
     var i = 0
     while i < s.prog.funcs.len {
         if s.prog.funcs[i].name == "main" && s.prog.funcs[i].low != 0 {
-            let sal = find_sal(
-                s.prog,
-                skip_prologue(s.prog, s.prog.funcs[i].low, s.prog.funcs[i].high),
-            )
+            let sal = find_sal(s.prog, skip_prologue(s.prog, s.prog.funcs[i].low))
             if sal.ok { return sal.file }
         }
         i += 1
     }
     let m = symbol_address(s.prog, "main")
     if m.ok {
-        let sal = find_sal(s.prog, skip_prologue(s.prog, m.addr, 0))
+        let sal = find_sal(s.prog, skip_prologue(s.prog, m.addr))
         if sal.ok { return sal.file }
     }
     -1
@@ -162,9 +159,7 @@ fn line_addresses(s: Session, files: List[int], line: int) -> Resolved {
             if !dup {
                 (mut funcs_seen).push(f)
                 var a = r.addr
-                if f >= 0 && s.prog.funcs[f].low == a {
-                    a = skip_prologue(s.prog, a, s.prog.funcs[f].high)
-                }
+                if f >= 0 && s.prog.funcs[f].low == a { a = skip_prologue(s.prog, a) }
                 (mut out).push(a)
             }
         }
@@ -228,7 +223,7 @@ fn resolve_function(s: Session, name: str) -> Resolved {
             // A function no line-table row covers (wolf 0.2.38's artificial entry shim) gets
             // the prologue analysis an ELF symbol without DWARF gets, as gdb does.
             if find_sal(s.prog, low).ok {
-                (mut out).push(skip_prologue(s.prog, low, s.prog.funcs[i].high))
+                (mut out).push(skip_prologue(s.prog, low))
             } else {
                 (mut out).push(skip_prologue_no_debug(s, low))
             }

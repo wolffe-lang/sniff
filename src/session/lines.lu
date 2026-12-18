@@ -48,17 +48,17 @@ fn stmt_start(p: Prog, addr: u64) -> bool {
     false
 }
 
-/// A function's only instruction can already be its first source row. Neither a later
-/// marker nor the next row then belongs to it. Only a bare symbol lacks a high bound.
-fn skip_prologue(p: Prog, low: u64, high: u64) -> u64 {
+/// Where gdb puts a breakpoint on a function: past `push %rbp; mov %rsp,%rbp`
+/// (after an endbr64), moved to the next row when that lands mid-row.
+fn skip_prologue(p: Prog, low: u64) -> u64 {
     // clang marks the end of the prologue; gcc does not
     var i = last_row_at_or_before(p, low)
     if i < 0 { return low }
     while i > 0 && p.lines[i - 1].addr == p.lines[i].addr { i -= 1 }
+    let first_line = p.lines[i].line
     var k = i
     var pe = 0
     while k < p.lines.len && p.lines[k].addr < low + 4096 && k < i + 8 {
-        if high != 0 && p.lines[k].addr >= high { break }
         if p.lines[k].prologue_end && p.lines[k].addr > low { pe = p.lines[k].addr as int; break }
         if p.lines[k].end_seq { break }
         k += 1
@@ -66,7 +66,7 @@ fn skip_prologue(p: Prog, low: u64, high: u64) -> u64 {
     if pe != 0 { return pe as u64 }
     // second row with a different address
     let s = find_sal(p, low)
-    if s.ok && s.end > low && (high == 0 || s.end < high) { return s.end }
+    if s.ok && s.end > low { return s.end }
     low
 }
 
