@@ -146,7 +146,7 @@ fn repeat_cmd(mut s: Session, rest: str, kind: int) -> str {
         } else {
             err = step_lines(mut s, true, true)
         }
-        if err.len() > 0 { return err }
+        if err.len() > 0 || s.errmsg.len() > 0 { return err }
         i += 1
     }
     ""

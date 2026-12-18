@@ -425,7 +425,8 @@ fn set_single_step(t: Target, on: bool) -> int {
         let cnt = c.calloc(1, 8) as *u32
         cnt[0] = 130
         let kr = thread_get_state(th as u32, 15, ds as u64, cnt as u64)
-        if kr != 0 { return -1 }
+        if kr != 0 { return arm_read_failed }
+        if cnt[0] != 130 { return arm_short_state }
         if on {
             var bcr: u64 = 0
             var wcr: u64 = 0
@@ -460,7 +461,7 @@ fn set_single_step(t: Target, on: bool) -> int {
             if st[st_stepping] == 1 {
                 // After a step, an empty debug state goes first. While the thread's state still held a watch,
                 // macOS 15 could leave the step armed after the bit was cleared: the next resume trapped at once
-                // (ESR class 0x32 with ISV 0, a step with no instruction run). The empty state lets the kernel
+                // at the same PC. ISV alone does not establish progress. The empty state lets the kernel
                 // drop the thread's state and load the next one afresh (notes/sn05-the-repin-and-s5.md).
                 let z = c.calloc(1, 520) as *u64
                 if thread_set_state(th as u32, 15, z as u64, 130) != 0 { return -1 }
@@ -615,7 +616,8 @@ fn resume(t: Target, sig: int, step: bool) -> int {
             }
             st[st_thread] = sel
         }
-        if set_single_step(t, step) < 0 { return -1 }
+        let ready = set_single_step(t, step)
+        if ready < 0 { return ready }
         if kind == kind_signal {
             // the signal the program was about to receive: pass it (darwin's number) or drop it
             let _ = ptrace(13, t.pid as i32, st[st_event_thread], session_to_darwin(sig) as i32)

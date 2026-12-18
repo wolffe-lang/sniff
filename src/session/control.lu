@@ -302,10 +302,40 @@ fn take_signal(mut s: Session) -> int {
     sig
 }
 
+/// A refused state operation precedes the resume. The stop still belongs to the session.
+fn step_failed(mut s: Session, status: int) -> Event {
+    if status == platform.arm_read_failed ||
+        status == platform.arm_short_state ||
+        status == platform.arm_write_failed {
+        s.errmsg = if status == platform.arm_read_failed {
+            "Cannot read the thread state for single-stepping."
+        } else if status == platform.arm_short_state {
+            "Incomplete thread state for single-stepping."
+        } else {
+            "Cannot write the thread state for single-stepping."
+        }
+        if s.adapter.on { s.adapter.stop = dap_stop_state_error }
+        return Event { kind: ev_error, signal: 0, code: 0, bp: -1 }
+    }
+    s.alive = false
+    lost()
+}
+
+/// Exercise the stopped session's error paths without starting a target.
+pub fn step_failure_for_test(status: int) -> (bool, str, int) {
+    var s = session_new(take prog_failed(""))
+    s.alive = true
+    s.adapter.on = true
+    let ev = step_failed(mut s, status)
+    (s.alive && ev.kind == ev_error, copy s.errmsg, s.adapter.stop)
+}
+
 /// Execute one instruction with breakpoints out of the way.
 fn step_insn(mut s: Session) -> Event {
     flush_out(mut s)
     s.frames_ok = false
+    let pending = s.pending_signal
+    let given = s.signal_given
     let sig = take_signal(mut s)
     let refused = arm_watches(mut s)
     if refused.len() > 0 {
@@ -317,7 +347,16 @@ fn step_insn(mut s: Session) -> Event {
         let st = remote_wait(mut s)
         return classify(mut s, st, true)
     }
-    if platform.target_step(s.target, sig) < 0 { s.alive = false; return lost() }
+    let started = platform.target_step(s.target, sig)
+    if started < 0 {
+        let failure = step_failed(mut s, started)
+        if failure.kind == ev_error {
+            // The state write precedes delivery, so the original signal is still pending.
+            s.pending_signal = pending
+            s.signal_given = given
+        }
+        return failure
+    }
     var st = platform.target_wait(s.target)
     if st >= 0 && platform.status_stopped(st) && platform.status_stop_signal(st) == 5 {
         let w = watch_hit(mut s)
@@ -325,13 +364,15 @@ fn step_insn(mut s: Session) -> Event {
     }
     if st >= 0 && is_fork_event(st) {
         handle_fork(mut s, st)
-        if platform.target_step(s.target, 0) < 0 { s.alive = false; return lost() }
+        let resumed = platform.target_step(s.target, 0)
+        if resumed < 0 { return step_failed(mut s, resumed) }
         st = platform.target_wait(s.target)
     }
     if st >= 0 && is_clone_event(st) {
         // the stepped instruction made a thread: it starts stopped, and the step goes on to its end
         let _ = thr_clone(mut s, s.thr_cur)
-        if platform.target_step(s.target, 0) < 0 { s.alive = false; return lost() }
+        let resumed = platform.target_step(s.target, 0)
+        if resumed < 0 { return step_failed(mut s, resumed) }
         st = platform.target_wait(s.target)
     }
     if st >= 0 &&

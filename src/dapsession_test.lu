@@ -3,6 +3,7 @@
 // The session's Debug Adapter Protocol records: a frame, a variable and a stop as the protocol carries them, and the
 // bytes of memory as base64. Each follows what the pinned gdb sends in DAP mode (tests/evidence/dap/).
 use session
+use platform
 use std.json
 
 fn field_int(v: json.Value, key: str) -> int {
@@ -268,7 +269,29 @@ fn env_row() {
     print("PASS session-dap-env")
 }
 
+fn state_error_rows() {
+    let (held, message, stop) = session.step_failure_for_test(platform.arm_write_failed)
+    assert(held && message == "Cannot write the thread state for single-stepping.")
+    let (short, why, _) = session.step_failure_for_test(platform.arm_short_state)
+    assert(short && why == "Incomplete thread state for single-stepping.")
+    let (unread, refused, _) = session.step_failure_for_test(platform.arm_read_failed)
+    assert(unread && refused == "Cannot read the thread state for single-stepping.")
+    print("PASS session-step-state-error")
+    let record = session.dap_stopped(stop, 7, [], false)
+    assert(field_str(record, "reason") == "error" && field_int(record, "threadId") == 7)
+    assert(
+        field_str(record, "description") ==
+            "Cannot configure the thread state for single-stepping.",
+    )
+    assert(
+        field_bool(record, "allThreadsStopped") == 1 &&
+            field_str(record, "hitBreakpointIds") == "<absent>",
+    )
+    print("PASS session-dap-step-state-error")
+}
+
 fn main() {
+    state_error_rows()
     base64_row()
     frame_row()
     variable_row()

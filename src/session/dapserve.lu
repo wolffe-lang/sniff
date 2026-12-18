@@ -35,6 +35,9 @@ pub const dap_stop_watch: int = 3
 /// An attach, which stops the process where it is.
 pub const dap_stop_attach: int = 4
 
+/// An accepted step request could not configure the still-stopped thread.
+pub const dap_stop_state_error: int = 5
+
 /// `sniff --dap`'s state over the session (Session.adapter); `on` is false for the command language.
 struct Adapter {
     pub on: bool,
@@ -189,6 +192,10 @@ pub fn dap_stopped(kind: int, thread: int, bps: List[int], paused: bool) -> json
     if kind == dap_stop_signal { reason = if paused { "pause" } else { "signal" } }
     if kind == dap_stop_watch { reason = "data breakpoint" }
     if kind == dap_stop_attach { reason = "attach" }
+    if kind == dap_stop_state_error {
+        reason = "error"
+        f["description"] = json.from_str("Cannot configure the thread state for single-stepping.")
+    }
     f["reason"] = json.from_str(reason)
     f["threadId"] = json.from_int(thread)
     f["allThreadsStopped"] = json.from_bool(true)

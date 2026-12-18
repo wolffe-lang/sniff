@@ -244,6 +244,8 @@
     "session-scopes"
   ],
   "dapsession_test.lu": [
+    "session-step-state-error",
+    "session-dap-step-state-error",
     "session-dap-base64",
     "session-dap-frame",
     "session-dap-variable",

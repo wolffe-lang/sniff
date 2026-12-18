@@ -17,6 +17,9 @@ pub const arm_write_failed: int = -2
 /// A short debug-state read is not a complete record.
 pub const arm_short_state: int = -3
 
+/// The thread refused the initial state read.
+pub const arm_read_failed: int = -4
+
 /// Which state to write first for a single-step request.
 pub fn arm_step_begin(
     words: int,
@@ -29,6 +32,7 @@ pub fn arm_step_begin(
     break_control: u64,
     watch_control: u64,
 ) -> ArmStep {
+    if words != 130 { return ArmStep { flags: 0, phase: arm_short_state } }
     ArmStep { flags: flags | 1, phase: arm_enable }
 }
 
