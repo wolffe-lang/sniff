@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks specific to the opt-in workers evidence directory."""
+import contextlib
 import importlib.util
+import io
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -24,6 +27,26 @@ class WorkerPaths(unittest.TestCase):
         self.other = self.base / 'other'
         self.other.write_bytes(b'not a core')
         self.row = next(r for r in MAC.load()['rows'] if r['name'] == ROWS.ROW)
+
+    def test_passing_stored_frame_shows_original_read_addresses(self):
+        name = 'lldb-core-calls-memory'
+        row = next(r for r in MAC.load()['rows'] if r['name'] == name)
+        stored = json.loads((MAC.EVID / (name + '.facts.json')).read_text())
+        _, address, (saved, ret) = next(f for f in stored if f[0] == 'mem')
+        # Move both the frame and the saved fp, but not the return address. Only the
+        # relative comparison should normalize them; the PASS note needs the raw pair.
+        text = ('Program terminated with signal SIGTRAP, Trace/breakpoint trap.\n'
+                '0x%x: 0x%x 0x%x\n' % (address - 352, saved - 352, ret))
+        case = ROWS.WorkerEvidence()
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        buf = io.StringIO()
+        with patch.object(MAC, 'sniff_core_run', return_value=(text, '', 0)), contextlib.redirect_stdout(buf):
+            result = MAC.check_rows(case.args, [row], {row['core']: self.source}, {}, [])
+        self.assertEqual(result, (1, 0))
+        self.assertEqual(buf.getvalue().strip(),
+                         'PASS %s facts=2 [$fp read at: lldb 0x%x, sniff 0x%x, sniff-lldb -352]' %
+                         (name, address, address - 352))
 
     def test_only_one_row_in_an_empty_directory(self):
         with self.assertRaises(ValueError):
