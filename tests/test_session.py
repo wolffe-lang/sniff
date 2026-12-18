@@ -375,6 +375,63 @@ class XstateSize(unittest.TestCase):
             self.assertEqual(session.core_facts(Path(d) / 'missing.core'), (0, 0, []))
 
 
+class MacStepPC(unittest.TestCase):
+    """Exercise the real macOS comparison without launching a program."""
+
+    def sample(self, base=0x100000380):
+        # The calls fixture at -O0 on arm64. The first step prints just a source line.
+        line = '13\t    for (int i = 0; i < limit; i++) {'
+        src = '/work/fixtures/session/c/calls/main.c'
+        pc = base + 20
+        return '\n'.join([
+            f'Breakpoint 1 at {base+8:#x}: file {src}, line 12.', '',
+            f'Breakpoint 1, count (limit=5) at {src}:12', '12\t    int total = 0;', line,
+            f'{base+16:#018x}\t{line}', f'{pc:#018x}\t{line}',
+            '0x1000:\t0x1010\t0x0\t0x0\t0x5', '0x1000:\t0x1010\t0x500000000',
+            f'pc             {pc:#x}         {pc:#x} <count+20>',
+            f'$1 = (void (*)()) {pc:#x} <count+20>', '$2 = (void *) 0x1000', '$3 = 0x5', ''])
+
+    def check_output(self, text, expected):
+        import argparse, contextlib, io
+        from unittest.mock import patch
+        row = next(r for r in smac.load()['rows'] if r['name'] == 'step-clang-stepi')
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as log:
+            args = argparse.Namespace(sniff='not-run', work=d, fixtures=d)
+            with patch.object(smac, 'sniff_run', return_value=(text, '', 0)):
+                result = smac.check_rows(args, [row], {}, smac.linux_rows(), [])
+        self.assertEqual(result, (1, int(expected != 'PASS')), log.getvalue())
+        self.assertIn(expected, log.getvalue())
+
+    def test_relocated_complete_step(self):
+        self.check_output(self.sample(0x10000ab00), 'PASS')
+
+    def test_other_text_still_compared(self):
+        self.check_output(self.sample().replace('limit=5', 'limit=6'), 'FAIL')
+
+    def test_repeated_step_address(self):
+        text = self.sample().replace('394', '390').replace('count+20', 'count+16')
+        self.check_output(text, 'raw PC')
+
+    def test_stale_second_step(self):
+        self.check_output(self.sample().replace('0390\t', '038c\t'), 'raw PC')
+
+    def test_disagreeing_register_columns(self):
+        self.check_output(self.sample().replace('394 ', '390 ', 1), 'raw PC')
+
+    def test_wrong_symbol_offset(self):
+        self.check_output(self.sample().replace('count+20', 'count+16'), 'raw PC')
+
+    def test_missing_register(self):
+        self.check_output(''.join(x for x in self.sample().splitlines(True) if not x.startswith('pc ')), 'raw PC')
+
+    def test_duplicate_register(self):
+        reg = next(x for x in self.sample().splitlines(True) if x.startswith('pc '))
+        self.check_output(self.sample() + reg, 'raw PC')
+
+    def test_wrong_printed_pc(self):
+        self.check_output(self.sample().replace('()) 0x100000394', '()) 0x100000390'), 'raw PC')
+
+
 class MacThreadFacts(unittest.TestCase):
     """A thread's status block is no frame fact on either side: lldb prints `thread select`'s when it pleases."""
     STATUS1 = ('* thread #1, queue = \'com.apple.main-thread\'\n'
