@@ -725,6 +725,30 @@ def apply_drops(drops, wl, gl):
     return wl, gl, notes, bad
 
 
+def step_pc_problem(text):
+    """Check the arm64 calls row before its addresses and offsets are lost to normalization.
+
+    The breakpoint is at count+8. Two four-byte stores and a branch to the next
+    instruction take the PC to count+20. The first stepi prints only source text;
+    the second and nexti print addresses. Keep the image base free to move.
+    """
+    bp = re.findall(r'^Breakpoint 1 at (0x[\da-f]+):', text, re.M)
+    stops = re.findall(r'^(0x[\da-f]+)\t13\t', text, re.M)
+    registers = [line for line in text.splitlines() if line.startswith('pc ')]
+    printed = re.findall(r'^\$1 = .* (0x[\da-f]+) <count\+(\d+)>$', text, re.M)
+    if len(bp) != 1 or len(stops) != 2 or len(registers) != 1 or len(printed) != 1:
+        return 'raw PC: expected a breakpoint, two step addresses, one pc register and one printed PC'
+    reg = re.fullmatch(r'pc\s+(0x[\da-f]+)\s+(0x[\da-f]+) <count\+(\d+)>', registers[0])
+    start = int(bp[0], 16)
+    final = start + 12
+    if [int(pc, 16) for pc in stops] != [start + 8, final]:
+        return 'raw PC: step addresses %s after %s, expected %#x then %#x' % (stops, bp[0], start + 8, final)
+    if (not reg or int(reg[1], 16) != final or int(reg[2], 16) != final or reg[3] != '20'
+            or int(printed[0][0], 16) != final or printed[0][1] != '20'):
+        return 'raw PC: expected %#x <count+20> in both pc and p $pc, got %s and %s' % (final, registers[0], printed[0])
+    return ''
+
+
 def worker_take(work, rows):
     """Diagnostic runs are isolated from ordinary checks and cannot reuse an old core."""
     if (len(rows) != 1 or rows[0]['name'] != 'lldb-core-workers-threads'
@@ -857,6 +881,12 @@ def check_rows(a, rows, made, lin, roots, evidence=None):
                 wl = normalize(''.join(x + '\n' for x in mode_row['expect']), roots, fired).splitlines()
                 mode_row = {}
             why = '' if not bad and gl == wl else (bad or s2mod().lines_verdict(mode_row, wl, gl))
+            if not why and r['name'] == 'step-clang-stepi':
+                problem = step_pc_problem(out)
+                if problem:
+                    print('FAIL %s %s' % (r['name'], problem))
+                    fails += 1
+                    continue
             if not why and r.get('stderr'):
                 why = stderr_verdict(lin[r['name']], err, rc, roots, fired)
             if not why:
