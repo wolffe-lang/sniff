@@ -426,19 +426,48 @@ fn set_single_step(t: Target, on: bool) -> int {
         cnt[0] = 130
         let kr = thread_get_state(th as u32, 15, ds as u64, cnt as u64)
         if kr != 0 { return -1 }
-        var v: u64 = ds[64]
-        if on { v = v | 1 } else { v = v & !(1 as u64) }
-        ds[64] = v
-        if !on && st[st_stepping] == 1 {
-            // After a step, an empty debug state goes first. While the thread's state still held a watch,
-            // macOS 15 could leave the step armed after the bit was cleared: the next resume trapped at once
-            // (ESR class 0x32 with ISV 0, a step with no instruction run). The empty state lets the kernel
-            // drop the thread's state and load the next one afresh (notes/sn05-the-repin-and-s5.md).
-            let z = c.calloc(1, 520) as *u64
-            if thread_set_state(th as u32, 15, z as u64, 130) != 0 { return -1 }
+        if on {
+            var bcr: u64 = 0
+            var wcr: u64 = 0
+            var i = 0
+            while i < 16 {
+                bcr = bcr | ds[16 + i]
+                wcr = wcr | ds[48 + i]
+                i += 1
+            }
+            let consecutive = st[st_pending] == 1 &&
+                st[st_kind] == kind_step as u64 &&
+                st[st_stepping] == 1
+            var plan = arm_step_begin(
+                cnt[0] as int,
+                ds[64],
+                th,
+                st[st_event_thread],
+                st[st_step_thread],
+                consecutive,
+                st[st_suspended] == 1,
+                bcr,
+                wcr,
+            )
+            while plan.phase > 0 {
+                ds[64] = plan.flags
+                let wrote = thread_set_state(th as u32, 15, ds as u64, 130)
+                plan = arm_step_written(plan, wrote == 0)
+            }
+            if plan.phase < 0 { return plan.phase }
+        } else {
+            ds[64] = ds[64] & !(1 as u64)
+            if st[st_stepping] == 1 {
+                // After a step, an empty debug state goes first. While the thread's state still held a watch,
+                // macOS 15 could leave the step armed after the bit was cleared: the next resume trapped at once
+                // (ESR class 0x32 with ISV 0, a step with no instruction run). The empty state lets the kernel
+                // drop the thread's state and load the next one afresh (notes/sn05-the-repin-and-s5.md).
+                let z = c.calloc(1, 520) as *u64
+                if thread_set_state(th as u32, 15, z as u64, 130) != 0 { return -1 }
+            }
+            let kr2 = thread_set_state(th as u32, 15, ds as u64, 130)
+            if kr2 != 0 { return -1 }
         }
-        let kr2 = thread_set_state(th as u32, 15, ds as u64, 130)
-        if kr2 != 0 { return -1 }
         st[st_stepping] = if on { 1 } else { 0 }
         st[st_step_thread] = if on { th } else { 0 }
         0

@@ -288,5 +288,21 @@
     "prologue-second-row",
     "prologue-duplicate",
     "prologue-end-sequence"
+  ],
+  "arm_step_test.lu": [
+    "arm-short-read",
+    "arm-consecutive-order",
+    "arm-inactive-failure",
+    "arm-enable-failure",
+    "arm-first",
+    "arm-first-failure",
+    "arm-other-event",
+    "arm-other-step",
+    "arm-not-step-stop",
+    "arm-not-suspended",
+    "arm-enabled-breakpoint",
+    "arm-enabled-watchpoint",
+    "arm-already-set",
+    "arm-no-thread"
   ]
 }

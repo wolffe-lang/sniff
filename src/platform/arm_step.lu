@@ -1,0 +1,38 @@
+// One decision at a time so the native thread-state writer and the scripted
+// writer exercise the same order, including what to do on a failed call.
+
+/// The state of a step request before a write. flags is the final u64 in
+/// ARM_DEBUG_STATE64; every other word of the record stays as read.
+pub struct ArmStep {
+    pub flags: u64,
+    pub phase: int,
+}
+
+/// One write remains.
+pub const arm_enable: int = 1
+
+/// The requested state could not be applied. The thread must not be resumed.
+pub const arm_write_failed: int = -2
+
+/// A short debug-state read is not a complete record.
+pub const arm_short_state: int = -3
+
+/// Which state to write first for a single-step request.
+pub fn arm_step_begin(
+    words: int,
+    flags: u64,
+    selected: u64,
+    event_thread: u64,
+    step_thread: u64,
+    step_stop: bool,
+    suspended: bool,
+    break_control: u64,
+    watch_control: u64,
+) -> ArmStep {
+    ArmStep { flags: flags | 1, phase: arm_enable }
+}
+
+/// A phase of zero allows resume; a negative phase is a failure.
+pub fn arm_step_written(plan: ArmStep, ok: bool) -> ArmStep {
+    ArmStep { flags: plan.flags, phase: if ok { 0 } else { arm_write_failed } }
+}

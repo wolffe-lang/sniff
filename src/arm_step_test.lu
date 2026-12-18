@@ -1,0 +1,101 @@
+//! member: false
+
+use platform
+
+// Record the flags presented to each write. A refusal must stop here,
+// before any later write or resume. There is no target or debugger process.
+fn check(name: str, begin: platform.ArmStep, fail_at: int, want: List[u64], result: int) -> int {
+    var plan = copy begin
+    var calls = 0
+    var equal = true
+    while plan.phase > 0 && calls < 3 {
+        if calls >= want.len || plan.flags != want[calls] { equal = false }
+        calls += 1
+        plan = platform.arm_step_written(plan, calls != fail_at)
+    }
+    if equal && calls == want.len && plan.phase == result {
+        print("PASS {name}")
+        return 0
+    }
+    print("FAIL {name} calls={calls} phase={plan.phase}")
+    1
+}
+
+fn main() {
+    // Set unrelated bits in the saved state and inactive control words.
+    let state: u64 = 256
+    let enabled: List[u64] = [257]
+    let both: List[u64] = [256, 257]
+    let first = platform.arm_step_begin(130, state, 7, 7, 0, false, true, 0, 0)
+    let again = platform.arm_step_begin(130, state, 7, 7, 7, true, true, 8, 16)
+    let bad = platform.arm_write_failed
+    var fails = check(
+        "arm-short-read",
+        platform.arm_step_begin(129, state, 7, 7, 7, true, true, 0, 0),
+        0,
+        [],
+        platform.arm_short_state,
+    )
+    fails += check("arm-consecutive-order", again, 0, both, 0)
+    fails += check("arm-inactive-failure", again, 1, [256], bad)
+    fails += check("arm-enable-failure", again, 2, both, bad)
+    fails += check("arm-first", first, 0, enabled, 0)
+    fails += check("arm-first-failure", first, 1, enabled, bad)
+    fails += check(
+        "arm-other-event",
+        platform.arm_step_begin(130, state, 7, 8, 7, true, true, 0, 0),
+        0,
+        enabled,
+        0,
+    )
+    fails += check(
+        "arm-other-step",
+        platform.arm_step_begin(130, state, 7, 7, 8, true, true, 0, 0),
+        0,
+        enabled,
+        0,
+    )
+    fails += check(
+        "arm-not-step-stop",
+        platform.arm_step_begin(130, state, 7, 7, 7, false, true, 0, 0),
+        0,
+        enabled,
+        0,
+    )
+    fails += check(
+        "arm-not-suspended",
+        platform.arm_step_begin(130, state, 7, 7, 7, true, false, 0, 0),
+        0,
+        enabled,
+        0,
+    )
+    fails += check(
+        "arm-enabled-breakpoint",
+        platform.arm_step_begin(130, state, 7, 7, 7, true, true, 9, 0),
+        0,
+        enabled,
+        0,
+    )
+    fails += check(
+        "arm-enabled-watchpoint",
+        platform.arm_step_begin(130, state, 7, 7, 7, true, true, 0, 17),
+        0,
+        enabled,
+        0,
+    )
+    fails += check(
+        "arm-already-set",
+        platform.arm_step_begin(130, 257, 7, 7, 7, true, true, 0, 0),
+        0,
+        enabled,
+        0,
+    )
+    fails += check(
+        "arm-no-thread",
+        platform.arm_step_begin(130, state, 0, 0, 0, true, true, 0, 0),
+        0,
+        enabled,
+        0,
+    )
+    assert(fails == 0)
+}
