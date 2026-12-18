@@ -39,7 +39,8 @@ Core rows (a row's "core": NAME, from the "cores" table of tests/macos-rows.json
 starting the program. Each take writes its cores afresh: lldb runs the fixture to the core's stop (or, for a
 "crash" core, runs it until it faults) and saves it with `process save-core` in the core's style, under the take's
 work directory, with RLIMIT_FSIZE at 64 MiB, SHELL=/bin/sh and the work directory's own HOME and TMPDIR. The take
-deletes every core at its end and prints the bytes it left behind. A core row's "form" gives sniff the core as
+normally deletes every core at its end and prints the bytes it left behind. For the workers row alone, check's
+--keep-failed-workers keeps its core only if the comparison fails, under a fresh private WORK. A core row's "form" gives sniff the core as
 `-c CORE PROG` (dash-c, the default), `PROG CORE` (positional) or `-c CORE` alone (dash-c-only); a "file" of missing
 or truncated gives it no file, or the core's first 4096 bytes. lldb is given `-c CORE PROG` (`-c CORE` for
 dash-c-only). Over a core, sniff prints gdb's banner and lldb its `process status`: the stop each prints is a status
@@ -54,6 +55,8 @@ against the stored expected facts (no process, any host). `verify` checks invent
 A row that did not run is reported as SKIP and is never a pass.
 """
 import argparse
+import hashlib
+import stat
 import json
 import os
 from pathlib import Path
@@ -722,6 +725,39 @@ def apply_drops(drops, wl, gl):
     return wl, gl, notes, bad
 
 
+def worker_take(work, rows):
+    """Diagnostic runs are isolated from ordinary checks and cannot reuse an old core."""
+    if (len(rows) != 1 or rows[0]['name'] != 'lldb-core-workers-threads'
+            or rows[0].get('core') != 'workers-work'):
+        raise ValueError('--keep-failed-workers requires only lldb-core-workers-threads')
+    d = Path(work)
+    if d.is_symlink():
+        raise ValueError('workers evidence needs a real work directory')
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if any(d.iterdir()) or d.stat().st_uid != os.getuid() or d.stat().st_mode & 0o077:
+        raise ValueError('workers evidence needs a fresh private work directory')
+
+
+def keep_workers(work, core, row, reason):
+    """Preserve only the workers file created for this comparison, never an arbitrary path."""
+    d = Path(work)
+    if (core != d / 'cores/workers-work.core' or d.is_symlink() or core.parent.is_symlink()
+            or core.resolve().parent != d.resolve() / 'cores'):
+        raise ValueError('unexpected workers core path')
+    st = core.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or not 0 < st.st_size < CORE_CAP:
+        raise ValueError('not a single bounded workers core')
+    dest = d / 'failed-workers'
+    dest.mkdir(mode=0o700)
+    core.chmod(0o400)
+    saved = core.rename(dest / core.name)
+    sha = hashlib.sha256(saved.read_bytes()).hexdigest()
+    record = dict(row=row['name'], script=row['script'], reason=reason, sha256=sha,
+                  bytes=st.st_size, mtime_ns=st.st_mtime_ns, program=row['prog'])
+    (dest / 'record.json').write_text(json.dumps(record, indent=2) + '\n')
+    print('RETAINED failed workers comparison: %s sha256=%s' % (saved, sha))
+
+
 def cmd_check(a):
     spec = load()
     lin = linux_rows()
@@ -729,19 +765,30 @@ def cmd_check(a):
     fails = ran = 0
     rows = select(spec['rows'], a.only)
     DEADLINE[0] = time.time() + a.deadline
+    evidence = [] if getattr(a, 'keep_failed_workers', False) else None
+    if evidence is not None:
+        worker_take(a.work, rows)
     made = make_cores([r for r in rows if r.get('core')], a.lldb, a.fixtures, a.work, a.lldb_timeout)
     try:
-        ran, fails = check_rows(a, rows, made, lin, roots)
+        ran, fails = check_rows(a, rows, made, lin, roots, evidence)
     finally:
-        # every core goes, however the rows ended
-        left = delete_cores(a.work) if made else 0
+        left = 0
+        if evidence and 'workers-work' in made:
+            try:
+                keep_workers(a.work, made['workers-work'], rows[0], evidence[0])
+            except (OSError, ValueError) as err:
+                # The only core in this take is the failed one. Never erase it on a failed move.
+                print('FAIL workers retention: %s; inspect the private work directory' % err)
+                left = 1
+        if not left and made:
+            left = delete_cores(a.work)
     if left:
         fails += 1
     print('SUMMARY ran=%d failed=%d' % (ran, fails))
     return 1 if fails else 0
 
 
-def check_rows(a, rows, made, lin, roots):
+def check_rows(a, rows, made, lin, roots, evidence=None):
     fails = ran = 0
     for r in rows:
         if past_deadline():
@@ -790,6 +837,8 @@ def check_rows(a, rows, made, lin, roots):
                 out, err, rc = with_sleeper(r, prog, lambda sub, pre: sniff_run(a.sniff, prog, sub(script), args, a.work, r['name'],
                                                                                 r.get('timeout', 120), pre))
         except subprocess.TimeoutExpired as e:
+            if evidence is not None:
+                evidence.append('timeout')
             print('FAIL %s %s' % (r['name'], e.why() if isinstance(e, Hung) else 'timeout'))
             fails += 1
             continue
@@ -819,11 +868,22 @@ def check_rows(a, rows, made, lin, roots):
                 print('FAIL %s %s' % (r['name'], why))
                 fails += 1
         else:
-            stored, read = json.loads((EVID / (r['name'] + '.facts.json')).read_text()), facts_sniff(out)
-            want, got = comparable(r, stored), comparable(r, read)
-            if got == want:
+            try:
+                stored = json.loads((EVID / (r['name'] + '.facts.json')).read_text())
+                want, got = comparable(r, stored), comparable(r, facts_sniff(out))
+            except Exception:
+                if evidence is not None:
+                    evidence.append('comparison error')
+                raise
+            if evidence is not None and rc != 0:
+                evidence.append('sniff exit %d' % rc)
+                print('FAIL %s sniff exit=%d' % (r['name'], rc))
+                fails += 1
+            elif got == want:
                 print('PASS %s facts=%d%s' % (r['name'], len(got), frame_note(r, stored, read)))
             else:
+                if evidence is not None:
+                    evidence.append('facts differ')
                 i = next((i for i in range(max(len(got), len(want))) if (got[i] if i < len(got) else None) != (want[i] if i < len(want) else None)), 0)
                 print('FAIL %s fact %d: lldb %r sniff %r' % (r['name'], i + 1, want[i] if i < len(want) else None, got[i] if i < len(got) else None))
                 fails += 1
@@ -915,6 +975,8 @@ def main():
         s.add_argument('--deadline', type=int, default=2400, help="seconds the take may take: no process starts after")
         if name == 'check':
             s.add_argument('--sniff', default=str(ROOT / 'target/sniff'))
+            s.add_argument('--keep-failed-workers', action='store_true',
+                           help='only lldb-core-workers-threads: keep a failing core under fresh private WORK')
     sub.add_parser('replay')
     sub.add_parser('reextract')
     sub.add_parser('verify')
