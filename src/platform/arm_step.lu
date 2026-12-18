@@ -11,9 +11,6 @@ pub struct ArmStep {
 /// One write remains.
 pub const arm_enable: int = 1
 
-/// First apply the complete inactive state, then enable stepping.
-const arm_inactive: int = 2
-
 /// The requested state could not be applied. The thread must not be resumed.
 pub const arm_write_failed: int = -2
 
@@ -36,24 +33,10 @@ pub fn arm_step_begin(
     watch_control: u64,
 ) -> ArmStep {
     if words != 130 { return ArmStep { flags: 0, phase: arm_short_state } }
-    // On macOS 15.5 a second step could stop without running the instruction.
-    // Reapplying the state as read before setting SS held in the measured runs;
-    // neither reading it again nor changing the resume order did. This is not a
-    // guarantee about the kernel, and ISV is not proof of progress (Arm D2.11.9).
-    if step_stop &&
-        suspended &&
-        selected != 0 &&
-        selected == event_thread &&
-        selected == step_thread &&
-        (flags | break_control | watch_control) & 1 == 0 {
-        return ArmStep { flags: flags, phase: arm_inactive }
-    }
     ArmStep { flags: flags | 1, phase: arm_enable }
 }
 
 /// A phase of zero allows resume; a negative phase is a failure.
 pub fn arm_step_written(plan: ArmStep, ok: bool) -> ArmStep {
-    if !ok { return ArmStep { flags: plan.flags, phase: arm_write_failed } }
-    if plan.phase == arm_inactive { return ArmStep { flags: plan.flags | 1, phase: arm_enable } }
-    ArmStep { flags: plan.flags, phase: 0 }
+    ArmStep { flags: plan.flags, phase: if ok { 0 } else { arm_write_failed } }
 }
