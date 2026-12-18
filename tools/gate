@@ -30,7 +30,12 @@ step reader-runner-unit python3 -I tests/test_reader_runner.py
 step tier-planner python3 -I ci/tiers-test.py
 step version-rows python3 -I tools/check-version --self-test
 step version python3 -I tools/check-version
-step session-harness-unit python3 -I tests/test_session.py
+step session-harness-unit python3 -I tests/test_session.py -v
+printf 'PASS tests/test_session.py\n'
+step worker-evidence-unit python3 -I tests/test_worker_evidence.py -v
+printf 'PASS tests/test_worker_evidence.py\n'
+step worker-paths-unit python3 -I tests/test_worker_paths.py -v
+printf 'PASS tests/test_worker_paths.py\n'
 step session-rows-inventory python3 -I tools/session.py verify
 step pax-rows-inventory python3 -I tools/session.py --set pax verify
 step pax-harness-unit python3 -I tools/session-pax.py selftest
