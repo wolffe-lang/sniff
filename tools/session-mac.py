@@ -870,7 +870,8 @@ def check_rows(a, rows, made, lin, roots, evidence=None):
         else:
             try:
                 stored = json.loads((EVID / (r['name'] + '.facts.json')).read_text())
-                want, got = comparable(r, stored), comparable(r, facts_sniff(out))
+                read = facts_sniff(out)
+                want, got = comparable(r, stored), comparable(r, read)
             except Exception:
                 if evidence is not None:
                     evidence.append('comparison error')
