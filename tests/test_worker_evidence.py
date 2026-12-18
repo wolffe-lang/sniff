@@ -65,6 +65,7 @@ class WorkerEvidence(unittest.TestCase):
         self.expected[5] = ['frame', 0, 'spin', 'main.c', 46]
         self.assertEqual(self.check(self.expected), 1)
         self.check_saved()
+        self.assertEqual(hashlib.sha256(self.saved.read_bytes()).hexdigest(), '0' * 64)
 
     def test_worker_comparison_error(self):
         with self.assertRaisesRegex(ValueError, 'comparison failed'):
