@@ -278,5 +278,15 @@
     "elf-truncated-section-boundary",
     "elf-compression-header-alignment",
     "elf-legacy-header-refusal"
+  ],
+  "prologue_test.lu": [
+    "prologue-foreign-marker",
+    "prologue-fallback-at-high",
+    "prologue-valid-before-foreign",
+    "prologue-fixed-line-bytes",
+    "prologue-in-range",
+    "prologue-second-row",
+    "prologue-duplicate",
+    "prologue-end-sequence"
   ]
 }

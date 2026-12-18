@@ -69,3 +69,19 @@ fn skip_prologue(p: Prog, low: u64) -> u64 {
     if s.ok && s.end > low { return s.end }
     low
 }
+
+/// Exercise the location resolver over two adjacent subprograms without loading an executable.
+pub fn breakpoint_for_test(rows: List[LineEnt], high: u64, spec: str) -> u64 {
+    var p = prog_failed("")
+    p.files = ["main.c"]
+    p.file_paths = ["main.c"]
+    p.lines = copy rows
+    p.funcs = [
+        Func { name: "seen", low: 4096, high: high, file: 0, line: 14, die: 0, unit: 0 },
+        Func { name: "main", low: high, high: 4192, file: 0, line: 17, die: 1, unit: 0 },
+    ]
+    let s = session_new(take p)
+    let r = resolve_location(s, spec)
+    if r.err.len() != 0 || r.addrs.len != 1 { return 0 }
+    r.addrs[0]
+}

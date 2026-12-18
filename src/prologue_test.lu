@@ -1,0 +1,210 @@
+//! member: false
+
+use readers
+use session
+
+fn row(at: u64, line: int, marked: bool) -> session.LineEnt {
+    session.LineEnt {
+        addr: at,
+        file: 0,
+        line: line,
+        stmt: true,
+        prologue_end: marked,
+        end_seq: false,
+        ord: 0,
+    }
+}
+
+// Fixed little-endian DWARF 4 line unit. Set address 4096, advance to line 15, mark the
+// prologue end. The adjacent function starts at 4100:17 and marks its own end at 4116:18.
+fn fixed_table() -> List[session.LineEnt] {
+    let raw: List[int] = [
+        67,
+        0,
+        0,
+        0,
+        4,
+        0,
+        30,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        251,
+        14,
+        13,
+        0,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        109,
+        97,
+        105,
+        110,
+        46,
+        99,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        9,
+        2,
+        0,
+        16,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        14,
+        10,
+        1,
+        2,
+        4,
+        3,
+        2,
+        1,
+        2,
+        16,
+        3,
+        1,
+        10,
+        1,
+        2,
+        76,
+        0,
+        1,
+        1,
+    ]
+    var data: List[byte] = []
+    for n in raw { (mut data).push(n as byte) }
+    let empty = readers.ByteSpan { start: 0, length: 0 }
+    let table = readers.dwarf_line_read(
+        data,
+        readers.ByteSpan { start: 0, length: data.len },
+        8,
+        empty,
+        empty,
+        10000,
+        16,
+    ) else |err| {
+        print("ERROR fixed line unit: {err}")
+        return []
+    }
+    var out: List[session.LineEnt] = []
+    for r in table.rows {
+        (mut out).push(session.LineEnt {
+            addr: r.address,
+            file: 0,
+            line: r.line as int,
+            stmt: r.is_stmt,
+            prologue_end: r.prologue_end,
+            end_seq: r.end_sequence,
+            ord: out.len,
+        })
+    }
+    out
+}
+
+fn check(name: str, rows: List[session.LineEnt], high: u64, want: u64, main_pc: u64) -> int {
+    let named = session.breakpoint_for_test(rows, high, "seen")
+    let by_line = session.breakpoint_for_test(rows, high, "main.c:{rows[0].line}")
+    let next = session.breakpoint_for_test(rows, high, "main")
+    if named == want && by_line == want && next == main_pc {
+        print("PASS {name}")
+        return 0
+    }
+    print("FAIL {name} named={named} line={by_line} main={next} want={want},{main_pc}")
+    1
+}
+
+fn main() {
+    let entry = row(4096, 15, true)
+    let start = row(4100, 17, false)
+    let marker = row(4116, 18, true)
+    let fixed = fixed_table()
+    assert(fixed.len == 4 && fixed[0].addr == 4096 && fixed[0].line == 15 && fixed[0].prologue_end)
+    assert(fixed[1].addr == 4100 && fixed[1].line == 17 && !fixed[1].prologue_end)
+    assert(fixed[2].addr == 4116 && fixed[2].line == 18 && fixed[2].prologue_end)
+    assert(fixed[3].addr == 4192 && fixed[3].end_seq)
+    var failures = check(
+        "prologue-foreign-marker",
+        [copy entry, copy start, copy marker],
+        4100,
+        4096,
+        4116,
+    )
+    failures += check(
+        "prologue-fallback-at-high",
+        [copy entry, copy start, row(4116, 18, false)],
+        4100,
+        4096,
+        4116,
+    )
+    failures += check(
+        "prologue-valid-before-foreign",
+        [row(4096, 14, false), row(4100, 15, false), row(4104, 17, false), copy marker],
+        4104,
+        4100,
+        4116,
+    )
+    failures += check("prologue-fixed-line-bytes", fixed, 4100, 4096, 4116)
+    failures += check(
+        "prologue-in-range",
+        [
+            row(4096, 14, false),
+            row(4100, 15, false),
+            row(4104, 16, true),
+            row(4112, 17, false),
+            copy marker,
+        ],
+        4112,
+        4104,
+        4116,
+    )
+    failures += check(
+        "prologue-second-row",
+        [row(4096, 14, false), row(4100, 15, false), row(4104, 17, false), row(4116, 18, false)],
+        4104,
+        4100,
+        4116,
+    )
+    failures += check(
+        "prologue-duplicate",
+        [
+            row(4096, 14, false),
+            row(4096, 14, false),
+            row(4100, 15, true),
+            row(4104, 17, false),
+            copy marker,
+        ],
+        4104,
+        4100,
+        4116,
+    )
+    var end = row(4104, 15, false)
+    end.end_seq = true
+    failures += check(
+        "prologue-end-sequence",
+        [row(4096, 14, false), row(4100, 15, true), end, row(4112, 17, false), copy marker],
+        4112,
+        4100,
+        4116,
+    )
+    assert(failures == 0)
+}
